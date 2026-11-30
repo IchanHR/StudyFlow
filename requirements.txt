@@ -1,0 +1,12 @@
+streamlit>=1.42,<2
+spacy>=3.8.5,<3.9
+scikit-learn>=1.6,<2
+PyMuPDF>=1.25,<2
+python-pptx>=1.0.2,<2
+plotly>=6,<7
+python-dotenv>=1.0,<2
+PyYAML>=6.0.2,<7
+pytest>=8.3,<10
+rouge-score==0.1.2
+sacrebleu>=2.5,<3
+psutil>=6,<8

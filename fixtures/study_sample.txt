@@ -1,0 +1,5 @@
+Gradient descent is an optimization algorithm that adjusts parameters to reduce a loss function. The gradient describes how the loss changes with respect to the model parameters. A learning rate controls the size of each update in the opposite direction of the gradient.
+
+A validation set measures how well a model generalizes during development. Early stopping can use validation loss to decide when additional training no longer improves generalization. A test set is reserved for the final assessment after model selection is complete.
+
+Regularization is a strategy for limiting overfitting. A regularization penalty can discourage excessively large parameter values. Overfitting occurs when a model learns patterns specific to the training data and performs poorly on unseen examples.

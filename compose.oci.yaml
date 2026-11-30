@@ -1,0 +1,35 @@
+name: studyflow-oci
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    environment:
+      STUDYFLOW_ALLOWED_HOSTS: "${STUDYFLOW_PUBLIC_IP:?Set the VM public IPv4 address}"
+      STUDYFLOW_PROXY_TOKEN: "${STUDYFLOW_PROXY_TOKEN:?Set the shared proxy token}"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    volumes:
+      - library:/var/lib/studyflow
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.11-alpine
+    environment:
+      STUDYFLOW_PUBLIC_IP: "${STUDYFLOW_PUBLIC_IP:?Set the VM public IPv4 address}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/oci/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  library:
+  certificates:
+  caddy_config:

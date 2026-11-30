@@ -1,0 +1,31 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    STUDY_DEVICE=cpu \
+    STUDYFLOW_LIBRARY_PATH=/var/lib/studyflow/library.sqlite3 \
+    STUDY_RESULTS_DIR=/var/lib/studyflow/results \
+    PORT=8000
+
+WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 studyflow \
+    && install -d -o studyflow /var/lib/studyflow
+
+COPY requirements.txt requirements-web.txt requirements-ml.txt ./
+RUN python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 'torch>=2.6,<3' \
+    && python -m pip install --no-cache-dir -r requirements-web.txt -r requirements-ml.txt \
+    && python -m spacy download en_core_web_sm
+
+COPY src/ src/
+COPY scripts/__init__.py scripts/download_models.py scripts/
+ARG STUDYFLOW_DOWNLOAD_MODELS=qa
+RUN HF_HUB_DISABLE_TELEMETRY=1 python -m scripts.download_models $STUDYFLOW_DOWNLOAD_MODELS
+
+COPY studyflow/ studyflow/
+COPY fixtures/study_sample.txt fixtures/study_sample.txt
+USER studyflow
+EXPOSE 8000
+CMD ["sh", "-c", "exec python -m uvicorn studyflow.api:app --host 0.0.0.0 --port \"$PORT\" --workers 1"]
