@@ -12,6 +12,8 @@ LOG = logging.getLogger(__name__)
 DOCUMENT_STATE = ("document", "summaries", "demo")
 # T5 stays in MODELS for the benchmark; the deployed app loads at most one neural model.
 APP_MODELS = {key: MODELS[key] for key in ("lead", "textrank", "bart")}
+# shortcut: a fixed word cap keeps BART from tying up a shared CPU server; raise it if the app gets a GPU.
+MAX_NEURAL_WORDS = 20_000
 
 
 def clear_document():
@@ -37,7 +39,7 @@ def current_document():
 
 def upload():
     st.title("Document Upload")
-    st.caption("PDF, PPTX, or TXT · up to 25 MB · processed on this machine")
+    st.caption("PDF, PPTX, or TXT · up to 25 MB · processed by the app server and kept only for this session")
     uploader_key = f"upload_{st.session_state.get('upload_generation', 0)}"
     file = st.file_uploader("Academic material", type=["pdf", "pptx", "txt"], key=uploader_key)
     load, demo, clear = st.columns(3)
@@ -68,9 +70,7 @@ def upload():
 
 
 @st.cache_resource(show_spinner="Downloading the fine-tuned BART model. This happens once per server.")
-def download_bart():
-    st.secrets.load_if_toml_exists()  # Root-level secrets become environment variables.
-    repository = os.getenv("STUDY_BART_REPO")
+def download_bart(repository):
     if repository and not model_status("bart")[0]:
         from huggingface_hub import snapshot_download
 
@@ -86,7 +86,9 @@ def select_available(label, options, key):
     selected = st.selectbox(label, options, format_func=options.get, key=key)
     if selected == "bart":
         try:
-            download_bart()
+            st.secrets.load_if_toml_exists()  # Root-level secrets become environment variables.
+            # The repo is the cache key, so secrets added after the first visit still take effect.
+            download_bart(os.getenv("STUDY_BART_REPO"))
         except Exception as exc:
             report_failure("Downloading BART", exc)
     available, detail = model_status(selected)
@@ -144,7 +146,11 @@ def summarization():
          if selected in {"lead", "textrank"} else 3)
     second_stage = (st.checkbox("Condense the merged draft if it fits the model")
                     if selected not in {"lead", "textrank"} else False)
-    if st.button("Generate summary", type="primary", disabled=not ready):
+    too_long = selected not in {"lead", "textrank"} and word_count(document.text) > MAX_NEURAL_WORDS
+    if too_long:
+        st.warning(f"This document is longer than {MAX_NEURAL_WORDS:,} words, which would take too long on the "
+                   "shared server. Use TextRank or Lead-k, or upload a shorter part.")
+    if st.button("Generate summary", type="primary", disabled=not ready or too_long):
         try:
             with st.status("Generating summary", expanded=True) as status:
                 engine = None

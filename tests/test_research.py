@@ -1,9 +1,10 @@
 import pytest
 
+from scripts.benchmark import checked_manifest
 from scripts.human_eval import form_rows, sample_for_review
 from scripts.prepare_data import parse_module
 from src.evaluation import aggregate_ratings, csv_content, read_ratings
-from src.records import assert_disjoint
+from src.records import assert_disjoint, write_json
 
 
 def test_openstax_parser_excludes_reference_text_and_review():
@@ -37,3 +38,12 @@ def test_human_review_is_blinded_and_aggregates_per_item():
     records = read_ratings(csv_content([rows[0], {**rows[0], "reviewer_code": "r2", "faithfulness": 5}]), key)
     result = aggregate_ratings(records)[0]
     assert result["faithfulness"] == 4 and result["ratings"] == 2
+
+
+def test_benchmark_refuses_models_trained_on_test_articles(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDY_MODEL_DIR", str(tmp_path))
+    write_json(tmp_path / "bart-summary" / "study_checkpoint.json",
+               {"article_ids": {"train": ["a", "b"], "validation": ["c"]}})
+    assert checked_manifest("bart", {"x", "y"})["article_ids"]["train"] == ["a", "b"]
+    with pytest.raises(ValueError, match="overlaps with 1 held-out"):
+        checked_manifest("bart", {"c", "y"})
