@@ -16,7 +16,6 @@ MODELS = {
     "textrank": "TextRank",
     "bart": "BART-base · academic",
     "t5": "T5-base · academic",
-    "zero": "Zero-shot instruction model",
 }
 
 

@@ -2,32 +2,18 @@
 
 import csv
 import io
-import re
-import unicodedata
 from collections import defaultdict
 from functools import lru_cache
 from statistics import mean
 
 from rouge_score import rouge_scorer
-from sacrebleu.metrics import BLEU
-
-
-def normalize(text: str, remove_articles: bool = True) -> str:
-    text = unicodedata.normalize("NFKC", text).casefold()
-    text = "".join(" " if unicodedata.category(c).startswith("P") else c for c in text)
-    if remove_articles:
-        text = re.sub(r"\b(?:a|an|the)\b", " ", text)
-    return " ".join(text.split())
 
 RUBRICS = {
     "summary": ("faithfulness", "coverage", "readability"),
-    "question": ("fluency", "answerability", "usefulness"),
 }
 METRICS = {
     "summary": ("rouge1", "rouge2", "rougeL", "bertscore_f1", "seconds", "cpu_rss_mib",
                 "cuda_peak_mib"),
-    "concept": ("precision", "recall", "f1", "seconds", "cpu_rss_mib"),
-    "question": ("rougeL", "bertscore_f1", "seconds", "cpu_rss_mib", "cuda_peak_mib"),
 }
 RATING_SCALE = "1 = unacceptable · 2 = major problems · 3 = adequate · 4 = good · 5 = excellent"
 
@@ -39,21 +25,6 @@ def rouge():
 
 def overlap_scores(prediction: str, reference: str) -> dict[str, float]:
     return {key: score.fmeasure for key, score in rouge().score(reference, prediction).items()}
-
-
-def concept_scores(predictions: list[str], references: list[str]) -> dict[str, float]:
-    proposed = {n for text in predictions if (n := normalize(text, remove_articles=False))}
-    expected = {n for text in references if (n := normalize(text, remove_articles=False))}
-    shared = len(proposed & expected)
-    precision = shared / len(proposed) if proposed else 0.0
-    recall = shared / len(expected) if expected else 0.0
-    return {"precision": precision, "recall": recall,
-            "f1": 2 * precision * recall / (precision + recall) if shared else 0.0}
-
-
-def bleu4(predictions: list[str], references: list[str]) -> float:
-    return BLEU(tokenize="13a", smooth_method="exp", effective_order=False).corpus_score(
-        predictions, [references]).score
 
 
 def contextual_scores(predictions: list[str], references: list[str], path) -> list[float]:
@@ -79,14 +50,6 @@ def aggregate_outputs(rows: list[dict]) -> list[dict]:
         for field in METRICS[task]:
             if observed := [row[field] for row in group if row.get(field) is not None]:
                 metrics[field] = mean(observed)
-        if task == "question":
-            metrics["bleu4"] = bleu4([row["output"] for row in group],
-                                     [row["reference"] for row in group])
-            checked = [row for row in group if row.get("verification_status") in {"Verified", "Rejected"}]
-            if checked:
-                verified = sum(row["verification_status"] == "Verified" for row in checked)
-                metrics.update(verified=verified, rejected=len(checked) - verified,
-                               answerability_rate=verified / len(checked))
         output.append(metrics)
     return output
 
@@ -140,14 +103,10 @@ def aggregate_ratings(records: list[dict]) -> list[dict]:
     ]
     grouped = defaultdict(list)
     for item in items:
-        grouped[(item["task"], item["model"], item.get("verification_status") or "")].append(item)
-        if item["task"] == "question":
-            grouped[(item["task"], "All question methods", item.get("verification_status") or "")].append(item)
+        grouped[(item["task"], item["model"])].append(item)
     return [
-        {"task": task, "model": model, "verification_status": status,
+        {"task": task, "model": model,
          "rated_items": len(group), "ratings": sum(item["review_count"] for item in group),
-         **{key: mean(item[key] for item in group) for key in RUBRICS[task]},
-         **({"usefulness_at_least_4": sum(item["usefulness"] >= 4 for item in group) / len(group)}
-            if task == "question" else {})}
-        for (task, model, status), group in sorted(grouped.items())
+         **{key: mean(item[key] for item in group) for key in RUBRICS[task]}}
+        for (task, model), group in sorted(grouped.items())
     ]

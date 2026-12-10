@@ -122,18 +122,14 @@ def main():
                 skipped.append(f"{description} · {detail}")
                 continue
             engine = None
-            device = active_device if key in {"bart", "t5", "zero"} else "cpu"
+            device = active_device if key in {"bart", "t5"} else "cpu"
             current = []
             try:
                 if key in {"bart", "t5"} and dataset == "arxiv":
                     used_models[key] = checked_manifest(key, test_ids)
                 elif key in {"bart", "t5"}:
                     used_models[key] = checkpoint_metadata(model_path(key))
-                if key == "zero":
-                    download_record = model_path(key) / "study_download.json"
-                    if download_record.is_file():
-                        used_models[key] = {"path": str(model_path(key)), "download_record_sha256": digest(download_record)}
-                if key in {"bart", "t5", "zero"}:
+                if key in {"bart", "t5"}:
                     engine, loads[description] = measure(lambda: load_generator(key, device), device)
                 print(f"{description} · {len(sampled)} examples", flush=True)
                 for index, row in enumerate(sampled, 1):

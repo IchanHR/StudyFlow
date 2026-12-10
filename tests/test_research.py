@@ -34,14 +34,14 @@ def test_squad_article_split_and_offsets_are_preserved():
 
 
 def test_human_review_is_blinded_and_aggregates_per_item():
-    item = {"task": "question", "dataset": "squad", "id": "q1", "model": "test model",
-            "verification_status": "Verified", "output": "What describes the data?",
-            "source": "A regression describes the data.", "expected_answer": "regression"}
+    item = {"task": "summary", "dataset": "openstax", "id": "s1", "model": "test model",
+            "output": "A regression describes the data.", "source": "A regression describes the data well.",
+            "reference": "Regression describes data."}
     selected, sections, questions = sample_for_review([item], 30, 100, 42)
-    assert (sections, questions) == (0, 1)
+    assert (sections, questions) == (1, 0)
     rows, key = form_rows(selected, 42)
-    assert "model" not in rows[0] and "verification_status" not in rows[0]
-    rows[0].update(reviewer_code="r1", fluency=3, answerability=4, usefulness=4)
-    records = read_ratings(csv_content([rows[0], {**rows[0], "reviewer_code": "r2", "fluency": 5}]), key)
+    assert "model" not in rows[0]
+    rows[0].update(reviewer_code="r1", faithfulness=3, coverage=4, readability=4)
+    records = read_ratings(csv_content([rows[0], {**rows[0], "reviewer_code": "r2", "faithfulness": 5}]), key)
     result = aggregate_ratings(records)[0]
-    assert result["fluency"] == 4 and result["usefulness_at_least_4"] == 1
+    assert result["faithfulness"] == 4 and result["ratings"] == 2

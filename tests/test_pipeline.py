@@ -6,7 +6,7 @@ import pytest
 from pptx import Presentation
 from pptx.util import Inches
 
-from src.evaluation import aggregate_outputs, bleu4, concept_scores, overlap_scores
+from src.evaluation import aggregate_outputs, overlap_scores
 from src.preprocessing import DocumentError, SourceUnit, chunk_sentences, extract, sentences
 from src.summarization import lead_k, summarize, textrank
 
@@ -73,12 +73,10 @@ def test_lead_and_textrank_use_the_expected_source_order():
 def test_metrics_compute_real_reference_agreement():
     text = "Gradient descent reduces the loss function."
     assert overlap_scores(text, text) == {"rouge1": 1, "rouge2": 1, "rougeL": 1}
-    assert bleu4([text], [text]) == pytest.approx(100)
-    assert concept_scores(["Gradient", "Loss"], ["gradient", "update"]) == {
-        "precision": 0.5, "recall": 0.5, "f1": 0.5}
-    rows = [{"task": "question", "dataset": "fixture", "model": "cloze",
-             "output": text, "reference": text, "verification_status": "Verified"}]
-    assert aggregate_outputs(rows)[0]["answerability_rate"] == 1
+    rows = [{"task": "summary", "dataset": "fixture", "model": "lead", "rouge1": 1.0, "seconds": 0.5},
+            {"task": "summary", "dataset": "fixture", "model": "lead", "rouge1": 0.5, "seconds": 1.5}]
+    assert aggregate_outputs(rows)[0] == {"task": "summary", "dataset": "fixture", "model": "lead",
+                                    "examples": 2, "rouge1": 0.75, "seconds": 1.0}
 
 
 def test_small_academic_workflow_without_model_weights():
