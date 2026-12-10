@@ -11,7 +11,6 @@ from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
 
-from src.concepts import phrase_pattern
 from src.preprocessing import extract
 from src.records import assert_disjoint, write_json, write_jsonl
 
@@ -209,15 +208,12 @@ def prepare_openstax(args, directory):
             urls = [f"{raw}/modules/{module}/index.cnxml" for module in modules]
             with ThreadPoolExecutor(max_workers=4) as pool:
                 parsed = [parse_module(data) for data in pool.map(fetch, urls)]
-            glossary = list(dict.fromkeys(term for *_, terms in parsed for term in terms if term))
             chapter_rows = []
-            for module, url, (heading, source, reference, own_terms) in zip(modules, urls, parsed):
+            for module, url, (heading, source, reference, _) in zip(modules, urls, parsed):
                 if not source or not reference:
                     continue  # Introduction modules have no annotated section summary.
-                terms = [term for term in dict.fromkeys([*own_terms, *glossary])
-                         if phrase_pattern(term).search(source)]
                 chapter_rows.append({"id": f"{book}/{module}", "book": book, "chapter": chapter,
-                    "section": heading, "source": source, "reference": reference, "concepts": terms,
+                    "section": heading, "source": source, "reference": reference,
                     "source_url": url, "attribution": attribution})
             if not chapter_rows:
                 raise ValueError(f"No paired section summaries were recovered for {title} · {chapter}.")

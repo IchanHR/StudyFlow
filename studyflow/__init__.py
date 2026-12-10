@@ -1,1 +1,0 @@
-"""Local StudyFlow web application."""

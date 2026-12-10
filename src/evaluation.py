@@ -2,6 +2,8 @@
 
 import csv
 import io
+import re
+import unicodedata
 from collections import defaultdict
 from functools import lru_cache
 from statistics import mean
@@ -9,7 +11,13 @@ from statistics import mean
 from rouge_score import rouge_scorer
 from sacrebleu.metrics import BLEU
 
-from src.verification import normalize
+
+def normalize(text: str, remove_articles: bool = True) -> str:
+    text = unicodedata.normalize("NFKC", text).casefold()
+    text = "".join(" " if unicodedata.category(c).startswith("P") else c for c in text)
+    if remove_articles:
+        text = re.sub(r"\b(?:a|an|the)\b", " ", text)
+    return " ".join(text.split())
 
 RUBRICS = {
     "summary": ("faithfulness", "coverage", "readability"),

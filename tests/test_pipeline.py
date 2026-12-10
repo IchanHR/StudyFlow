@@ -6,12 +6,9 @@ import pytest
 from pptx import Presentation
 from pptx.util import Inches
 
-from src.concepts import extract_concepts
 from src.evaluation import aggregate_outputs, bleu4, concept_scores, overlap_scores
 from src.preprocessing import DocumentError, SourceUnit, chunk_sentences, extract, sentences
-from src.questions import Question, generate_questions, question_input
 from src.summarization import lead_k, summarize, textrank
-from src.verification import MatchRules, answer_match, verification_counts, verify
 
 
 def test_txt_extraction_preserves_paragraphs_and_bullets():
@@ -73,33 +70,6 @@ def test_lead_and_textrank_use_the_expected_source_order():
     assert textrank([SourceUnit("a", "A"), SourceUnit("the", "B")], 1)[0].reference == "A"
 
 
-def test_answer_aware_input_preserves_exact_annotated_occurrence():
-    context = "word " * 100 + "target" + " tail" * 100
-    marked = question_input(context, 500, "target", lambda text: len(text) < 81)
-    assert "<hl> target <hl>" in marked and len(marked) < 81
-    with pytest.raises(ValueError):
-        question_input(context, 20, "target", lambda text: True)
-
-
-def test_normalization_verification_and_rejection():
-    assert answer_match("The Gradient–Descent.", "gradient descent") == (True, 1.0)
-    assert answer_match("gradient", "gradient descent") == (False, 2 / 3)
-    source = SourceUnit("The gradient points uphill from the current parameters.", "Page 1")
-    q = Question("Fill in the blank: The ____ points uphill from the current parameters.",
-                 "gradient", source, source.text, "cloze")
-
-    def independent_stub(**kwargs):
-        assert kwargs["context"] == source.text and "gradient" not in kwargs["question"]
-        return {"start": 4, "end": 12, "score": 0.7}
-
-    passed = verify(q, independent_stub, MatchRules(mode="exact"))
-    failed = verify(q, independent_stub, MatchRules(min_confidence=0.8))
-    assert passed.status == "Verified" and passed.predicted == "gradient"
-    assert failed.status == "Rejected"
-    assert verification_counts([q], {q.identity: passed})["answerability_rate"] == 1
-    assert verification_counts([q], {})["answerability_rate"] is None
-
-
 def test_metrics_compute_real_reference_agreement():
     text = "Gradient descent reduces the loss function."
     assert overlap_scores(text, text) == {"rouge1": 1, "rouge2": 1, "rougeL": 1}
@@ -118,9 +88,3 @@ def test_small_academic_workflow_without_model_weights():
         summary = summarize(doc, model, 1)
         assert summary.summary_words < summary.original_words
         assert all(part.text in doc.text for part in summary.parts)
-    concepts = extract_concepts(doc, limit=20)
-    assert concepts and all(c.sources and c.text.casefold() in c.sources[0].text.casefold() for c in concepts)
-    questions = generate_questions(doc, concepts, "cloze", 5)
-    assert len(questions) == 5
-    assert all("____" in q.text and q.source.text in q.passage for q in questions)
-    assert verification_counts(questions, {})["pending"] == 5

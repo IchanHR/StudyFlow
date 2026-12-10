@@ -2,7 +2,6 @@
 
 import argparse
 import gc
-import hashlib
 import importlib.metadata
 import logging
 import platform
@@ -13,18 +12,14 @@ from pathlib import Path
 
 import psutil
 
-from src.concepts import METHODS, extract_concepts
-from src.evaluation import aggregate_outputs, concept_scores, contextual_scores, csv_content, overlap_scores
-from src.models import checkpoint_metadata, configured_path, device_name, load_generator, load_keybert, load_qa, model_path, model_status
-from src.preprocessing import Document, SourceUnit, sentence_pipeline
-from src.questions import QUESTION_METHODS, make_question
+from src.evaluation import aggregate_outputs, contextual_scores, csv_content, overlap_scores
+from src.models import checkpoint_metadata, configured_path, device_name, load_generator, model_path, model_status
+from src.preprocessing import Document, SourceUnit
 from src.records import digest, read_jsonl, write_json, write_text
 from src.summarization import MODELS, summarize
-from src.verification import MatchRules, verify
 
 LOG = logging.getLogger(__name__)
-KINDS = {"arxiv": {"summary"}, "openstax": {"summary", "concept"},
-         "squad": {"concept", "question"}, "team": {"summary", "concept"}}
+DATASETS = ("arxiv", "openstax", "team")
 
 
 def measure(function, device="cpu", warmup=False):
@@ -66,28 +61,8 @@ def as_document(row):
     return Document(row["id"], (SourceUnit(row["source"], reference),))
 
 
-def qa_source(row):
-    context = row["context"]
-    start, end = row["answer_start"], row["answer_start"] + len(row["answer"])
-    spans = [s for s in sentence_pipeline()(context).sents if s.start_char < end and s.end_char > start]
-    return SourceUnit(context[spans[0].start_char:spans[-1].end_char] if spans else context,
-                      f"SQuAD · {row['title']}")
-
-
-def squad_concept_documents(rows):
-    passages = {}
-    for row in rows:
-        passage = passages.setdefault((row["title"], row["context"]),
-                                      {"answers": [], "attribution": row.get("attribution")})
-        passage["answers"].extend(row["answers"])
-    return [{"id": hashlib.sha256((title + "\n" + source).encode()).hexdigest(), "title": title,
-             "source": source, "concepts": list(dict.fromkeys(passage["answers"])),
-             "attribution": passage["attribution"]}
-            for (title, source), passage in passages.items()]
-
-
 def add_contextual_scores(rows, skipped):
-    eligible = [row for row in rows if row["task"] in {"summary", "question"} and row["reference"]]
+    eligible = [row for row in rows if row["reference"]]
     if not eligible:
         return
     available, detail = model_status("bertscore")
@@ -107,27 +82,17 @@ def add_contextual_scores(rows, skipped):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--datasets", nargs="+", choices=KINDS, default=["arxiv", "openstax", "squad"])
-    parser.add_argument("--tasks", nargs="+", choices=["summary", "concept", "question"],
-                        default=["summary", "concept", "question"])
+    parser.add_argument("--datasets", nargs="+", choices=DATASETS, default=["arxiv", "openstax"])
     parser.add_argument("--summary-models", nargs="+", choices=MODELS, default=list(MODELS))
-    parser.add_argument("--concept-methods", nargs="+", choices=METHODS, default=["entities", "nouns", "keybert"])
-    parser.add_argument("--question-models", nargs="+", choices=QUESTION_METHODS, default=list(QUESTION_METHODS))
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--output", type=Path)
     parser.add_argument("--limit", type=int, default=0, help="Random sample per available task and corpus. Zero uses all.")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--k", type=int, default=3)
-    parser.add_argument("--concept-limit", type=int, default=10)
     parser.add_argument("--second-stage", action="store_true")
-    parser.add_argument("--match", choices=["exact", "exact_or_f1"], default="exact_or_f1")
-    parser.add_argument("--f1", type=float, default=0.8)
-    parser.add_argument("--qa-confidence", type=float, default=0.0)
-    parser.add_argument("--keep-articles", action="store_true")
     args = parser.parse_args()
-    if args.limit < 0 or args.k < 1 or args.concept_limit < 1:
-        parser.error("Use a nonnegative limit and positive k and concept limit.")
-    rules = MatchRules(args.match, args.f1, args.qa_confidence, not args.keep_articles)
+    if args.limit < 0 or args.k < 1:
+        parser.error("Use a nonnegative limit and a positive k.")
     logger = logging.getLogger()
     logger.setLevel(logging.INFO)
     if not logger.handlers:
@@ -138,8 +103,6 @@ def main():
         parser.error(f"Use an empty output folder: {output}")
     active_device = device_name()
     outputs, skipped, data_hashes, used_models, loads = [], [], {}, {}, {}
-    task_options = {"summary": (args.summary_models, MODELS), "concept": (args.concept_methods, METHODS),
-                    "question": (args.question_models, QUESTION_METHODS)}
     for dataset in dict.fromkeys(args.datasets):
         path = args.data / dataset / "test.jsonl"
         try:
@@ -149,101 +112,57 @@ def main():
             continue
         data_hashes[dataset] = digest(path)
         test_ids = {row.get("article", row["id"]) for row in data}
-        for task in dict.fromkeys(args.tasks):
-            if task not in KINDS[dataset]:
+        task = "summary"
+        sampled = random.Random(args.seed).sample(data, min(args.limit, len(data))) if args.limit else data
+        for key in dict.fromkeys(args.summary_models):
+            label = MODELS[key]
+            description = f"{dataset} · {task} · {label}"
+            ready, detail = model_status(key)
+            if not ready:
+                skipped.append(f"{description} · {detail}")
                 continue
-            pool = squad_concept_documents(data) if task == "concept" and dataset == "squad" else data
-            if task == "concept":
-                pool = [row for row in pool if row.get("concepts")]
-            if not pool:
-                skipped.append(f"{dataset} · {task} · no eligible records with concept references")
-                continue
-            sampled = random.Random(args.seed).sample(pool, min(args.limit, len(pool))) if args.limit else pool
-            keys, names = task_options[task]
-            for key in dict.fromkeys(keys):
-                label = names[key]
-                description = f"{dataset} · {task} · {label}"
-                ready, detail = model_status(key)
-                if not ready:
-                    skipped.append(f"{description} · {detail}")
-                    continue
-                engine = qa = None
-                device = active_device if key in {"bart", "t5", "zero", "questions"} else "cpu"
-                current = []
-                try:
-                    if (key in {"bart", "t5"} and dataset == "arxiv") or key == "questions":
-                        used_models[key] = checked_manifest(key, test_ids)
-                    elif key in {"bart", "t5"}:
-                        used_models[key] = checkpoint_metadata(model_path(key))
-                    if key in {"zero", "keybert"}:
-                        download_record = model_path(key) / "study_download.json"
-                        if download_record.is_file():
-                            used_models[key] = {"path": str(model_path(key)), "download_record_sha256": digest(download_record)}
-                    if key in {"bart", "t5", "zero", "questions", "keybert"}:
-                        loader = load_keybert if key == "keybert" else lambda: load_generator(key, device)
-                        engine, loads[description] = measure(loader, device)
-                    if task == "question":
-                        verifier_ready, qa_detail = model_status("qa-research")
-                        if verifier_ready:
-                            try:
-                                used_models["qa-research"] = checked_manifest("qa-research", test_ids)
-                                qa, loads[f"{description} · verifier"] = measure(
-                                    lambda: load_qa("qa-research", "cpu"))
-                            except Exception as exc:
-                                skipped.append(f"{description} · answerability unavailable · {exc}")
-                        else:
-                            skipped.append(f"{description} · answerability unavailable · {qa_detail}")
-                    print(f"{description} · {len(sampled)} examples", flush=True)
-                    for index, row in enumerate(sampled, 1):
-                        warmup = index == 1
-                        item = {"task": task, "dataset": dataset, "model": label, "id": row["id"],
-                                "attribution": row.get("attribution")}
-                        if task == "summary":
-                            result, stats = measure(lambda: summarize(as_document(row), key, args.k, engine,
-                                                                       args.second_stage), device, warmup)
-                            reference = row.get("reference") or ""
-                            item.update(output=result.text, source=row["source"], reference=reference,
-                                        source_ranges=[part.references for part in result.parts],
-                                        source_words=result.original_words, summary_words=result.summary_words,
-                                        compression=result.compression, **stats)
-                            if reference:
-                                item.update(overlap_scores(result.text, reference))
-                        elif task == "concept":
-                            candidates, stats = measure(lambda: extract_concepts(as_document(row), key,
-                                                                                 args.concept_limit, engine),
-                                                        warmup=warmup)
-                            phrases = [concept.text for concept in candidates]
-                            item.update(output=phrases, reference=row["concepts"], source=row["source"],
-                                        **concept_scores(phrases, row["concepts"]), **stats)
-                        else:
-                            source = qa_source(row)
-                            candidate, stats = measure(lambda: make_question(
-                                key, source, row["context"], row["answer"], engine, row["answer_start"]),
-                                                       device, warmup)
-                            item.update(output=candidate.text, reference=row["question"], source=candidate.passage,
-                                        expected_answer=candidate.expected, source_sentence=source.text,
-                                        verification_status="Pending", rougeL=overlap_scores(
-                                            candidate.text, row["question"])["rougeL"], **stats)
-                            if qa is not None:
-                                check, qa_stats = measure(lambda: verify(candidate, qa, rules), warmup=warmup)
-                                item.update(verification_status=check.status, verification_reason=check.reason,
-                                            qa_answer=check.predicted, qa_confidence=check.confidence,
-                                            qa_exact=check.exact, qa_f1=check.f1,
-                                            verification_seconds=qa_stats["seconds"])
-                        current.append(item)
-                        if index == len(sampled) or index % 25 == 0:
-                            print(f"  {index}/{len(sampled)}", flush=True)
-                    outputs.extend(current)
-                except Exception as exc:
-                    skipped.append(f"{description} · incomplete after {len(current)} items · {type(exc).__name__}: {exc}")
-                    LOG.warning("%s failed. See the run diagnostics.", description)
-                finally:
-                    del engine, qa
-                    gc.collect()
-                    if device == "cuda":
-                        import torch
+            engine = None
+            device = active_device if key in {"bart", "t5", "zero"} else "cpu"
+            current = []
+            try:
+                if key in {"bart", "t5"} and dataset == "arxiv":
+                    used_models[key] = checked_manifest(key, test_ids)
+                elif key in {"bart", "t5"}:
+                    used_models[key] = checkpoint_metadata(model_path(key))
+                if key == "zero":
+                    download_record = model_path(key) / "study_download.json"
+                    if download_record.is_file():
+                        used_models[key] = {"path": str(model_path(key)), "download_record_sha256": digest(download_record)}
+                if key in {"bart", "t5", "zero"}:
+                    engine, loads[description] = measure(lambda: load_generator(key, device), device)
+                print(f"{description} · {len(sampled)} examples", flush=True)
+                for index, row in enumerate(sampled, 1):
+                    warmup = index == 1
+                    item = {"task": task, "dataset": dataset, "model": label, "id": row["id"],
+                            "attribution": row.get("attribution")}
+                    result, stats = measure(lambda: summarize(as_document(row), key, args.k, engine,
+                                                               args.second_stage), device, warmup)
+                    reference = row.get("reference") or ""
+                    item.update(output=result.text, source=row["source"], reference=reference,
+                                source_ranges=[part.references for part in result.parts],
+                                source_words=result.original_words, summary_words=result.summary_words,
+                                compression=result.compression, **stats)
+                    if reference:
+                        item.update(overlap_scores(result.text, reference))
+                    current.append(item)
+                    if index == len(sampled) or index % 25 == 0:
+                        print(f"  {index}/{len(sampled)}", flush=True)
+                outputs.extend(current)
+            except Exception as exc:
+                skipped.append(f"{description} · incomplete after {len(current)} items · {type(exc).__name__}: {exc}")
+                LOG.warning("%s failed. See the run diagnostics.", description)
+            finally:
+                del engine
+                gc.collect()
+                if device == "cuda":
+                    import torch
 
-                        torch.cuda.empty_cache()
+                    torch.cuda.empty_cache()
     add_contextual_scores(outputs, skipped)
     if any("bertscore_f1" in row for row in outputs):
         record = model_path("bertscore") / "study_download.json"
@@ -252,7 +171,7 @@ def main():
     metrics = aggregate_outputs(outputs)
     options = {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}
     packages = {}
-    for name in ("torch", "transformers", "spacy", "scikit-learn", "keybert", "bert-score", "sacrebleu", "rouge-score"):
+    for name in ("torch", "transformers", "spacy", "scikit-learn", "bert-score", "sacrebleu", "rouge-score"):
         try:
             packages[name] = importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:

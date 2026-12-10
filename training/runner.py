@@ -9,21 +9,15 @@ from pathlib import Path
 import yaml
 
 from src.models import ROOT, TASKS, device_name, model_path
-from src.questions import question_input
 from src.records import assert_disjoint, digest, read_jsonl, write_json
 
 
 def seq_features(task, rows, tokenizer, settings):
     max_input = settings["max_input"]
-    fits = lambda text: len(tokenizer.encode(text, verbose=False)) <= max_input
     prefix = TASKS[task][4]
     for row in rows:
-        if task == "questions":
-            source = question_input(row["context"], row["answer_start"], row["answer"], fits)
-            target = row["question"]
-        else:
-            # Only the article-level abstract is annotated. Use an article prefix for supervision.
-            source, target = prefix + row["source"], row["reference"]
+        # Only the article-level abstract is annotated. Use an article prefix for supervision.
+        source, target = prefix + row["source"], row["reference"]
         sample = tokenizer(source, max_length=max_input, truncation=True)
         sample["labels"] = tokenizer(text_target=target, max_length=settings["max_target"],
                                      truncation=True)["input_ids"]
