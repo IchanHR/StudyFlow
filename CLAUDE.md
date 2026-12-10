@@ -16,7 +16,7 @@ The full plan, decisions and step checklist live in @docs/TRIM_PLAN.md. Read it 
 
 - Follow the ponytail plugin: smallest complete change, reuse what exists, delete rather than add, no new dependencies unless the plan names them.
 - Keep the existing structure and style of `src/`, `study_ui/`, `scripts/`, `training/`. Do not rewrite working pipeline code; remove the parts that are out of scope and fix what breaks.
-- Work on the `trim-summarizer` branch. Commit once per plan phase with a clear message. Do not push, add remotes or change remotes unless the user asks.
+- Work on the `trim-summarizer` branch. Commit once per plan phase with a clear message. Never add Claude or Claude Code as a co-author: no `Co-Authored-By` trailer or other attribution lines in commits or pull requests. Do not push, add remotes or change remotes unless the user asks.
 - Run `python -m pytest -q` after each phase. A phase is done only when tests pass and its "Done when" checks in the plan hold.
 - If a removal breaks an import, move the small helper that is still needed (for example `normalize`) into the module that uses it instead of keeping a whole removed module.
 - Never commit secrets. The Hugging Face token lives only in `.env` locally and in Streamlit Cloud secrets.
