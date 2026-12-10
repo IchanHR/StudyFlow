@@ -1,23 +1,15 @@
-"""Prepare reproducible local arXiv, SQuAD, OpenStax, and team evaluation data."""
+"""Prepare reproducible local arXiv and OpenStax summarization data."""
 
 import argparse
 import hashlib
-import json
-import unicodedata
-from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
 
-from src.preprocessing import extract
 from src.records import assert_disjoint, write_json, write_jsonl
 
 ARXIV = "ccdv/arxiv-summarization"
-SQUAD = "rajpurkar/squad"
-DU_REVISION = "8211129a3e97d29f3e4563e35f65e4a892f70ef0"
-DU_SOURCE = f"https://raw.githubusercontent.com/xinyadu/nqg/{DU_REVISION}/data"
 TEXTBOOKS = {
     "biology-2e": ("osbooks-biology-bundle", "d2779c2edf", "Mary Ann Clark, Matthew Douglas, Jung Choi"),
     "psychology-2e": ("osbooks-psychology", "e061043bf2", "Rose M. Spielman, William J. Jenkins, Marilyn D. Lovett"),
@@ -27,76 +19,8 @@ CC_BY = "https://creativecommons.org/licenses/by/4.0/"
 
 
 def fetch(url: str) -> bytes:
-    with urlopen(Request(url, headers={"User-Agent": "Academic-NLP-Study-Lab/1"}), timeout=60) as response:
+    with urlopen(Request(url, headers={"User-Agent": "StudyFlow/1"}), timeout=60) as response:
         return response.read()
-
-
-def article_key(text):
-    return " ".join(unicodedata.normalize("NFC", unquote(text)).replace("_", " ").casefold().split())
-
-
-def squad_attribution(title):
-    article = quote(title.replace(" ", "_"))
-    return (f"Source passage by Wikipedia contributors, https://en.wikipedia.org/wiki/{article}. "
-            "Questions and answer annotations from SQuAD 1.1 by Rajpurkar et al., "
-            "https://huggingface.co/datasets/rajpurkar/squad. CC BY-SA 4.0 "
-            "(https://creativecommons.org/licenses/by-sa/4.0/). Article splits follow Du et al. (2017).")
-
-
-def du_splits():
-    names = {"train": "train", "validation": "dev", "test": "test"}
-    output = {}
-    for split, file in names.items():
-        raw = fetch(f"{DU_SOURCE}/doclist-{file}.txt").decode("utf-8-sig")
-        output[split] = {article_key(line) for line in raw.splitlines() if line.strip()}
-    assert_disjoint(output)
-    return output
-
-
-def squad_rows(source_rows, groups):
-    active = {article: split for split, articles in groups.items() for article in articles}
-    output = defaultdict(list)
-    questions = set()
-    for row in source_rows:
-        article = article_key(row["title"])
-        if article not in active:
-            raise ValueError(f"SQuAD title missing from the published split lists: {row['title']}")
-        if row["id"] in questions:
-            raise ValueError(f"Duplicate SQuAD question ID: {row['id']}")
-        questions.add(row["id"])
-        valid = [(answer, start) for answer, start in zip(row["answers"]["text"], row["answers"]["answer_start"])
-                 if answer and start >= 0 and row["context"][start:start + len(answer)] == answer]
-        if not valid:
-            raise ValueError(f"No valid answer span for SQuAD question {row['id']}.")
-        answer, start = valid[0]
-        output[active[article]].append({"id": row["id"], "article": article, "title": row["title"],
-            "context": row["context"], "answer": answer, "answer_start": start,
-            "answers": list(dict.fromkeys(text for text, _ in valid)), "question": row["question"],
-            "attribution": squad_attribution(row["title"])})
-    for split, articles in groups.items():
-        difference = articles - {row["article"] for row in output[split]}
-        if difference:
-            raise ValueError(f"Unused published {split} titles: {sorted(difference)[:12]}")
-    return dict(output)
-
-
-def prepare_squad(args, directory):
-    from datasets import load_dataset
-    from huggingface_hub import HfApi
-
-    revision = HfApi().dataset_info(SQUAD, revision=args.revision).sha
-    official = load_dataset(SQUAD, revision=revision)
-    groups = du_splits()
-    from itertools import chain
-
-    rows = squad_rows(chain(official["train"], official["validation"]), groups)
-    for split, examples in rows.items():
-        write_jsonl(directory / f"{split}.jsonl", examples)
-    write_json(directory / "manifest.json", {
-        "dataset": SQUAD, "revision": revision, "du_split_revision": DU_REVISION,
-        "counts": {split: len(items) for split, items in rows.items()},
-        "article_counts": {split: len(articles) for split, articles in groups.items()},
-    })
 
 
 def prepare_arxiv(args, directory):
@@ -201,7 +125,7 @@ def prepare_openstax(args, directory):
         title = collection.findtext(".//md:title", namespaces=COLLECTION_NS)
         attribution = (f"Adapted from {title} by {authors}, OpenStax, CC BY 4.0 ({CC_BY}). "
                        f"Archived source: https://github.com/openstax/{repository}/tree/{revision}. "
-                       "Study Lab extracted prose and reformatted the module summaries and glossary terms.")
+                       "StudyFlow extracted prose and reformatted the module summaries.")
         books.append({"book": book, "revision": revision, "license": CC_BY, "attribution": attribution})
         for chapter, modules in list(openstax_chapters(collection))[:args.chapters]:
             print(f"Reading {title} · {chapter}", flush=True)
@@ -223,29 +147,6 @@ def prepare_openstax(args, directory):
                                            "sections": len(all_rows), "chapters_per_book": args.chapters})
 
 
-def prepare_team(args, directory):
-    manifest = args.manifest.resolve()
-    entries = json.loads(manifest.read_text(encoding="utf-8"))["materials"]
-    rows = []
-    for position, entry in enumerate(entries, 1):
-        if entry.get("consent") is not True or entry.get("reviewed_for_personal_information") is not True:
-            raise ValueError(f"Team entry {position} needs confirmed consent and a personal-information review.")
-        path = (manifest.parent / entry["path"]).resolve()
-        if not path.is_relative_to(manifest.parent):
-            raise ValueError(f"Team entry {position} must be inside the manifest directory.")
-        document = extract(path.name, path.read_bytes())
-        if any("has no" in warning for warning in document.warnings):
-            print(f"Team entry {position} has unreadable source units. Review the original material.", flush=True)
-        rows.append({"id": f"team-{position:03}", "source": document.text,
-                      "units": [{"reference": unit.reference, "text": unit.text} for unit in document.units],
-                      "reference": entry.get("reference_summary"), "concepts": entry.get("reference_concepts", []),
-                      "extraction_warnings": list(document.warnings)})
-    if not rows:
-        raise ValueError("The manifest contains no team materials.")
-    write_jsonl(directory / "test.jsonl", rows)
-    write_json(directory / "manifest.json", {"dataset": "Team materials", "count": len(rows)})
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("data"), help="Parent directory of the dataset folders.")
@@ -256,14 +157,10 @@ def main():
     arxiv.add_argument("--validation-size", type=int, default=150)
     arxiv.add_argument("--test-size", type=int, default=150)
     arxiv.add_argument("--seed", type=int, default=42)
-    squad = sub.add_parser("squad")
-    squad.add_argument("--revision")
     openstax = sub.add_parser("openstax")
     openstax.add_argument("--chapters", type=int, default=6)
-    team = sub.add_parser("team")
-    team.add_argument("--manifest", type=Path, required=True)
     args = parser.parse_args()
-    tasks = {"arxiv": prepare_arxiv, "squad": prepare_squad, "openstax": prepare_openstax, "team": prepare_team}
+    tasks = {"arxiv": prepare_arxiv, "openstax": prepare_openstax}
     try:
         tasks[args.dataset](args, args.output / args.dataset)
     except (OSError, ValueError) as exc:

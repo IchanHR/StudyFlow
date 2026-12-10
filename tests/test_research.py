@@ -1,7 +1,7 @@
 import pytest
 
 from scripts.human_eval import form_rows, sample_for_review
-from scripts.prepare_data import article_key, parse_module, squad_rows
+from scripts.prepare_data import parse_module
 from src.evaluation import aggregate_ratings, csv_content, read_ratings
 from src.records import assert_disjoint
 
@@ -20,15 +20,7 @@ def test_openstax_parser_excludes_reference_text_and_review():
                                     "Reference words.", ["random sample"])
 
 
-def test_squad_article_split_and_offsets_are_preserved():
-    groups = {"train": {"data science"}, "test": {"another article"}}
-    rows = []
-    for i, title in enumerate(("Data_Science", "Another Article")):
-        rows.append({"id": str(i), "title": title, "context": "A linear model works.",
-                     "question": "What works?", "answers": {"text": ["linear model"], "answer_start": [2]}})
-    result = squad_rows(rows, groups)
-    assert result["train"][0]["answer_start"] == 2 and result["test"][0]["article"] == "another article"
-    assert article_key("Data%20Science") == "data science"
+def test_overlapping_splits_are_rejected():
     with pytest.raises(ValueError, match="both"):
         assert_disjoint({"train": {"data science"}, "test": {"data science"}})
 
@@ -37,8 +29,8 @@ def test_human_review_is_blinded_and_aggregates_per_item():
     item = {"task": "summary", "dataset": "openstax", "id": "s1", "model": "test model",
             "output": "A regression describes the data.", "source": "A regression describes the data well.",
             "reference": "Regression describes data."}
-    selected, sections, questions = sample_for_review([item], 30, 100, 42)
-    assert (sections, questions) == (1, 0)
+    selected, sections = sample_for_review([item], 30, 42)
+    assert sections == 1
     rows, key = form_rows(selected, 42)
     assert "model" not in rows[0]
     rows[0].update(reviewer_code="r1", faithfulness=3, coverage=4, readability=4)

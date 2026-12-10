@@ -19,7 +19,7 @@ from src.records import digest, read_jsonl, write_json, write_text
 from src.summarization import MODELS, summarize
 
 LOG = logging.getLogger(__name__)
-DATASETS = ("arxiv", "openstax", "team")
+DATASETS = ("arxiv", "openstax")
 
 
 def measure(function, device="cpu", warmup=False):
@@ -55,8 +55,6 @@ def checked_manifest(key, test_items):
 
 
 def as_document(row):
-    if row.get("units"):
-        return Document(row["id"], tuple(SourceUnit(**unit) for unit in row["units"]))
     reference = row.get("section") or row.get("title") or "Article"
     return Document(row["id"], (SourceUnit(row["source"], reference),))
 
@@ -86,7 +84,7 @@ def main():
     parser.add_argument("--summary-models", nargs="+", choices=MODELS, default=list(MODELS))
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--limit", type=int, default=0, help="Random sample per available task and corpus. Zero uses all.")
+    parser.add_argument("--limit", type=int, default=0, help="Random sample per dataset. Zero uses all.")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--k", type=int, default=3)
     parser.add_argument("--second-stage", action="store_true")
@@ -111,7 +109,7 @@ def main():
             skipped.append(f"{dataset} · {exc}")
             continue
         data_hashes[dataset] = digest(path)
-        test_ids = {row.get("article", row["id"]) for row in data}
+        test_ids = {row["id"] for row in data}
         task = "summary"
         sampled = random.Random(args.seed).sample(data, min(args.limit, len(data))) if args.limit else data
         for key in dict.fromkeys(args.summary_models):
