@@ -9,6 +9,8 @@ from src.summarization import MODELS, summarize
 LOG = logging.getLogger(__name__)
 
 DOCUMENT_STATE = ("document", "summaries", "demo")
+# T5 stays in MODELS for the benchmark; the deployed app loads at most one neural model.
+APP_MODELS = {key: MODELS[key] for key in ("lead", "textrank", "bart")}
 
 
 def clear_document():
@@ -47,7 +49,7 @@ def upload():
     if demo.button("Load sample notes"):
         sample = ROOT / "fixtures" / "study_sample.txt"
         install_document(sample.name, sample.read_bytes(), demo=True)
-    if clear.button("Clear document and study data"):
+    if clear.button("Clear document"):
         clear_document()
         st.session_state.upload_generation = st.session_state.get("upload_generation", 0) + 1
         st.rerun()
@@ -68,7 +70,10 @@ def select_available(label, options, key):
     status = {option: model_status(option) for option in options}
     selected = st.selectbox(label, options, format_func=options.get, key=key)
     available, detail = status[selected]
-    st.caption(detail)
+    if available:
+        st.caption(detail)
+    else:
+        st.warning(f"{options[selected]} is not available. {detail}")
     return selected, available
 
 
@@ -113,7 +118,7 @@ def summarization():
     document = current_document()
     if document is None:
         return
-    selected, ready = select_available("Summary model", MODELS, "summary_model")
+    selected, ready = select_available("Summary model", APP_MODELS, "summary_model")
     k = (st.slider("Sentences per source unit" if selected == "lead" else "Sentences per document",
                    1, 20, 2 if selected == "lead" else 3, key=f"summary_length_{selected}")
          if selected in {"lead", "textrank"} else 3)

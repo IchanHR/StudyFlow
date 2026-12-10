@@ -1,1 +1,1 @@
-"""Streamlit pages for study and research."""
+"""Streamlit pages for the StudyFlow app."""
