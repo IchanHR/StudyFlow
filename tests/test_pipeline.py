@@ -39,7 +39,7 @@ def test_pptx_shapes_tables_and_empty_slides():
     deck = Presentation()
     slide = deck.slides.add_slide(deck.slide_layouts[6])
     box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1))
-    box.text_frame.text = "Flashcards support retrieval practice."
+    box.text_frame.text = "Summaries support retrieval practice."
     table = slide.shapes.add_table(1, 2, Inches(1), Inches(2), Inches(4), Inches(1)).table
     table.cell(0, 0).text = "Learning"
     table.cell(0, 1).text = "Memory"
