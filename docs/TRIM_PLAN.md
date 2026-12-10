@@ -122,7 +122,7 @@ Update `data/README.md`, `models/README.md`, `results/README.md` to the new scop
 - Scope narrowed to summarization: concept selection, question generation, answer verification and flashcards were removed.
 - The zero-shot LLM upper reference was dropped.
 - SQuAD and team materials were dropped; arXiv and OpenStax remain.
-- BART is trained with 768-token inputs to fit an 8 GB GPU; inference packs up to 1,024 tokens.
+- BART is trained and run with 768-token inputs (instead of its 1,024-token maximum) to fit an 8 GB GPU.
 - The deployed app runs on CPU on Streamlit Community Cloud with a privately hosted fine-tuned BART.
 
 ## Out of scope for Claude Code

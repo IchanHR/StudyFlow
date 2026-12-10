@@ -86,7 +86,7 @@ def read_ratings(text: str, manifest: dict) -> list[dict]:
             except (TypeError, ValueError):
                 raise ValueError(f"Row {line} needs an integer rating for {criterion}.") from None
             if not 1 <= score <= 5:
-                raise ValueError(f"Row {line} has a {criterion} rating outside 1–5.")
+                raise ValueError(f"Row {line} has a {criterion} rating outside 1 to 5.")
             ratings[criterion] = score
         records.append({**item, **ratings, "rating_id": identifier})
     return records
