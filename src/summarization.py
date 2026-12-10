@@ -126,5 +126,5 @@ def summarize(document: Document, model: str, k: int = 3, engine=None,
                 merged = True
     if progress:
         progress(1, 1, "Summary ready")
-    return Summary(model, tuple(parts), word_count(document.text), time.perf_counter() - started,
+    return Summary(model, tuple(parts), document.words, time.perf_counter() - started,
                    extractive, merged)

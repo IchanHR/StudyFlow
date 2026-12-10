@@ -7,7 +7,7 @@ import unicodedata
 import zipfile
 from collections import Counter
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Callable
 
@@ -34,6 +34,10 @@ class Document:
     @property
     def text(self) -> str:
         return "\n\n".join(unit.text for unit in self.units)
+
+    @cached_property
+    def words(self) -> int:
+        return word_count(self.text)  # Counted once; the app reruns on every click.
 
 
 class DocumentError(ValueError):

@@ -4,7 +4,7 @@ import os
 import streamlit as st
 
 from src.models import ROOT, device_name, load_generator, model_path, model_status
-from src.preprocessing import DocumentError, extract, word_count
+from src.preprocessing import DocumentError, extract
 from src.summarization import MODELS, summarize
 
 LOG = logging.getLogger(__name__)
@@ -60,7 +60,7 @@ def upload():
     if document:
         st.subheader("Extracted text")
         st.caption(f"{document.name} · {len(document.units)} readable source units · "
-                   f"{word_count(document.text):,} words · {document.seconds:.2f} seconds")
+                   f"{document.words:,} words · {document.seconds:.2f} seconds")
         for warning in document.warnings:
             st.warning(warning)
         unit = st.selectbox("Source unit", document.units, format_func=lambda item: item.reference)
@@ -141,12 +141,12 @@ def summarization():
     if document is None:
         return
     selected, ready = select_available("Summary model", APP_MODELS, "summary_model")
-    k = (st.slider("Sentences per source unit" if selected == "lead" else "Sentences per document",
-                   1, 20, 2 if selected == "lead" else 3, key=f"summary_length_{selected}")
-         if selected in {"lead", "textrank"} else 3)
-    second_stage = (st.checkbox("Condense the merged draft if it fits the model")
-                    if selected not in {"lead", "textrank"} else False)
-    too_long = selected not in {"lead", "textrank"} and word_count(document.text) > MAX_NEURAL_WORDS
+    neural = selected not in {"lead", "textrank"}
+    k = (3 if neural else
+         st.slider("Sentences per source unit" if selected == "lead" else "Sentences per document",
+                   1, 20, 2 if selected == "lead" else 3, key=f"summary_length_{selected}"))
+    second_stage = neural and st.checkbox("Condense the merged draft if it fits the model")
+    too_long = neural and document.words > MAX_NEURAL_WORDS
     if too_long:
         st.warning(f"This document is longer than {MAX_NEURAL_WORDS:,} words, which would take too long on the "
                    "shared server. Use TextRank or Lead-k, or upload a shorter part.")
@@ -154,7 +154,7 @@ def summarization():
         try:
             with st.status("Generating summary", expanded=True) as status:
                 engine = None
-                if selected not in {"lead", "textrank"}:
+                if neural:
                     st.write(f"Loading {MODELS[selected]} on {device_name()}.")
                     engine = cached_generator(selected)
                 result = summarize(document, selected, k, engine, second_stage, progress_bar())
