@@ -165,7 +165,7 @@ def main():
     metrics = aggregate_outputs(outputs)
     options = {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}
     packages = {}
-    for name in ("torch", "transformers", "spacy", "scikit-learn", "bert-score", "sacrebleu", "rouge-score"):
+    for name in ("torch", "transformers", "spacy", "scikit-learn", "bert-score", "rouge-score"):
         try:
             packages[name] = importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:

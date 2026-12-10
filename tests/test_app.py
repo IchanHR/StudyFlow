@@ -21,6 +21,7 @@ def test_upload_and_summarization_pages():
 
 
 def test_app_offers_three_summarizers_and_flags_missing_bart(monkeypatch):
+    monkeypatch.delenv("STUDY_BART_REPO", raising=False)
     real_status = study.model_status
     monkeypatch.setattr(study, "model_status", lambda key: (False, "Local checkpoint missing at bart-summary.")
                         if key == "bart" else real_status(key))

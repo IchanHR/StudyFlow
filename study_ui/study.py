@@ -1,8 +1,9 @@
 import logging
+import os
 
 import streamlit as st
 
-from src.models import ROOT, device_name, load_generator, model_status
+from src.models import ROOT, device_name, load_generator, model_path, model_status
 from src.preprocessing import DocumentError, extract, word_count
 from src.summarization import MODELS, summarize
 
@@ -66,10 +67,29 @@ def upload():
         st.download_button("Download extracted text", export, "extracted-text.txt", "text/plain")
 
 
+@st.cache_resource(show_spinner="Downloading the fine-tuned BART model. This happens once per server.")
+def download_bart():
+    st.secrets.load_if_toml_exists()  # Root-level secrets become environment variables.
+    repository = os.getenv("STUDY_BART_REPO")
+    if repository and not model_status("bart")[0]:
+        from huggingface_hub import snapshot_download
+
+        snapshot_download(repository, local_dir=model_path("bart"), token=os.getenv("HF_TOKEN") or None)
+
+
+@st.cache_resource(show_spinner=False)
+def cached_generator(key):
+    return load_generator(key)
+
+
 def select_available(label, options, key):
-    status = {option: model_status(option) for option in options}
     selected = st.selectbox(label, options, format_func=options.get, key=key)
-    available, detail = status[selected]
+    if selected == "bart":
+        try:
+            download_bart()
+        except Exception as exc:
+            report_failure("Downloading BART", exc)
+    available, detail = model_status(selected)
     if available:
         st.caption(detail)
     else:
@@ -130,7 +150,7 @@ def summarization():
                 engine = None
                 if selected not in {"lead", "textrank"}:
                     st.write(f"Loading {MODELS[selected]} on {device_name()}.")
-                    engine = load_generator(selected)
+                    engine = cached_generator(selected)
                 result = summarize(document, selected, k, engine, second_stage, progress_bar())
                 st.session_state.setdefault("summaries", {})[selected] = result
                 status.update(label="Summary complete", state="complete", expanded=False)

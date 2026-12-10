@@ -1,0 +1,11 @@
+# Laptop only. Install GPU PyTorch first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu128
+-r requirements.txt
+accelerate>=1.6,<2
+datasets>=3.6,<5
+sentencepiece>=0.2,<1
+PyYAML>=6.0.2,<7
+rouge-score==0.1.2
+bert-score==0.3.13
+psutil>=6,<8
+pytest>=8.3,<10

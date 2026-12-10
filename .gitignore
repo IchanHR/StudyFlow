@@ -1,6 +1,6 @@
 .venv/
-.runtime/
 .env
+.streamlit/secrets.toml
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -12,6 +12,3 @@ results/*
 !results/README.md
 training-runs/
 .coverage
-web/node_modules/
-web/dist/
-.vercel/
