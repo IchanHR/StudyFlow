@@ -104,7 +104,8 @@ class Generator:
         if length > self.limit:
             raise ValueError(f"The input is {length} tokens for a {self.limit}-token budget.")
         with torch.inference_mode():
-            output = self.model.generate(**inputs, max_new_tokens=self.max_new, do_sample=False, num_beams=2)
+            output = self.model.generate(**inputs, max_new_tokens=self.max_new, do_sample=False, num_beams=2,
+                                         no_repeat_ngram_size=3)  # BART's config sets it, T5's does not
         return self.tokenizer.decode(output[0], skip_special_tokens=True).strip()
 
 

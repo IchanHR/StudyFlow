@@ -126,7 +126,7 @@ def display_summary(result, document):
     if not result.extractive:
         st.caption("Source ranges identify the input to each draft. Check generated claims against those passages.")
     if result.merged:
-        st.caption("A second generation pass condensed the merged draft.")
+        st.caption("The chunk summaries were merged into one summary.")
     source_map = {unit.reference: unit.text for unit in document.units}
     for part in result.parts:
         st.text(part.text or "The model returned empty text for this chunk.")
@@ -146,7 +146,7 @@ def summarization():
     k = (3 if neural else
          st.slider("Sentences per source unit" if selected == "lead" else "Sentences per document",
                    1, 20, 2 if selected == "lead" else 3, key=f"summary_length_{selected}"))
-    second_stage = neural and st.checkbox("Condense the merged draft if it fits the model")
+    second_stage = neural and st.checkbox("Merge the chunk summaries into one")
     too_long = neural and document.words > MAX_NEURAL_WORDS
     if too_long:
         st.warning(f"This document is longer than {MAX_NEURAL_WORDS:,} words, which would take too long on the "

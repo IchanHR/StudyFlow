@@ -13,3 +13,4 @@ results/*
 training-runs/
 .coverage
 docs/SOFTWARE_REVIEW.md
+docs/RESULTS_REPORT.md

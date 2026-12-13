@@ -139,14 +139,23 @@ def summarize(document: Document, model: str, k: int = 3, engine=None,
             if progress:
                 progress(index - 1, len(chunks), f"Summarizing chunk {index} of {len(chunks)}")
             parts.append(Chunk(engine.generate(chunk.text, truncate), chunk.references))
-        if second_stage and len(parts) > 1:
-            combined = " ".join(part.text for part in parts)
-            if engine.fits(combined):
-                if progress:
-                    progress(len(chunks), len(chunks), "Summarizing the merged draft")
-                refs = tuple(dict.fromkeys(ref for part in parts for ref in part.references))
-                parts = [Chunk(engine.generate(combined), refs)]
-                merged = True
+        # Merge in rounds: pack the summaries into inputs that fit, summarize each, repeat until one is left.
+        rounds = 0
+        while second_stage and len(parts) > 1:
+            groups = [[]]
+            for part in parts:
+                if groups[-1] and not engine.fits(" ".join(p.text for p in [*groups[-1], part])):
+                    groups.append([])
+                groups[-1].append(part)
+            if len(groups) == len(parts):
+                break  # no two summaries fit together, so another round cannot shrink anything
+            rounds += 1
+            if progress:
+                progress(len(chunks), len(chunks), f"Merging the summaries, round {rounds}")
+            parts = [group[0] if len(group) == 1 else Chunk(
+                engine.generate(" ".join(p.text for p in group)),
+                tuple(dict.fromkeys(ref for p in group for ref in p.references))) for group in groups]
+            merged = True
     if progress:
         progress(1, 1, "Summary ready")
     return Summary(model, tuple(parts), document.words, time.perf_counter() - started,

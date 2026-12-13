@@ -103,7 +103,7 @@ def run_model(dataset, key, device, rows, test_ids, args, scored):
                     "source": row["source"], "reference": reference,
                     "source_ranges": [part.references for part in result.parts],
                     "source_words": result.original_words, "summary_words": result.summary_words,
-                    "compression": result.compression, **stats}
+                    "compression": result.compression, "merged": result.merged, **stats}
             if scored and reference:
                 item.update(overlap_scores(result.text, reference))
             outputs.append(item)

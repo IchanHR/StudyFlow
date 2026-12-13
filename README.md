@@ -99,7 +99,7 @@ Replace `your-team/studyflow-bart-arxiv` with the team's repo name. Create a sep
 How the models are compared:
 
 - **arXiv:** BART and T5 make one summary per paper from its first tokens (1,024 for BART, 512 for T5), the same way they were trained.
-- **OpenStax:** BART and T5 summarize each section chunk by chunk, then summarize the merged draft again when it fits. Add `--no-second-stage` to skip that pass.
+- **OpenStax:** BART and T5 summarize each section chunk by chunk, then merge the chunk summaries into one, in rounds when they do not fit in one input. Add `--no-second-stage` to skip that pass.
 - **Lead-k and TextRank** pick sentences until the next one would pass a word budget (`--budget-words`, default 120), so their summaries are about as long as the neural ones. They keep at least one sentence. The app still uses its sentence sliders.
 - **Devices:** `--devices` chooses `cuda`, `cpu` or both. The default is `cuda cpu` when a GPU is available. Scores come from the first device; the other device only adds timing rows, and on CPU BART and T5 use a sample of `--cpu-limit` items (default 30). `metrics.csv` has a `device` column.
 - Each model runs in its own fresh process, so memory numbers do not depend on which model ran first.
@@ -179,7 +179,7 @@ Every prepared record carries its own attribution text. StudyFlow extracts the O
 
 - **Lead-k** keeps the first *k* sentences of each page, slide or paragraph group.
 - **TextRank** turns each sentence into a TF-IDF vector, links each sentence to its 12 most similar sentences, runs PageRank and keeps the top *k* sentences in their original order.
-- **BART and T5** read the document in order, packed into chunks that fit the input length the model was trained with: 1,024 tokens for our BART and 512 for T5. Each chunk gets its own summary. An optional second pass summarizes the combined chunk summaries again when they fit in one input.
+- **BART and T5** read the document in order, packed into chunks that fit the input length the model was trained with: 1,024 tokens for our BART and 512 for T5. Each chunk gets its own summary. An optional merge step combines the chunk summaries into one: it packs them into inputs that fit, summarizes each, and repeats until one summary is left.
 
 ## Changes from the proposal
 

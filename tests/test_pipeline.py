@@ -81,6 +81,20 @@ def test_word_budget_stops_before_passing_and_keeps_source_order():
         assert summarize(doc, model, budget_words=6).summary_words <= 6
 
 
+def test_merge_runs_in_rounds_until_one_summary_is_left():
+    class Engine:  # fits 12 words; every summary is the first 4 words of its input
+        fits = staticmethod(lambda text: len(text.split()) <= 12)
+        generate = staticmethod(lambda text, truncate=False: " ".join(text.split()[:4]))
+
+    units = [SourceUnit(f"Sentence {i} has exactly six words.", f"Page {i}") for i in range(12)]
+    doc = Document("doc", tuple(units))
+    one_pass = summarize(doc, "t5", engine=Engine())
+    assert len(one_pass.parts) == 6 and not one_pass.merged
+    result = summarize(doc, "t5", engine=Engine(), second_stage=True)
+    assert len(result.parts) == 1 and result.merged
+    assert result.parts[0].references == tuple(u.reference for u in units)
+
+
 def test_metrics_compute_real_reference_agreement():
     text = "Gradient descent reduces the loss function."
     assert overlap_scores(text, text) == {"rouge1": 1, "rouge2": 1, "rougeL": 1}
