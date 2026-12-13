@@ -52,17 +52,35 @@ def lead_k(units: list[SourceUnit], k: int) -> list[SourceUnit]:
     return output
 
 
+def within_budget(units: list[SourceUnit], order, budget_words: int) -> list[SourceUnit]:
+    """Take units in priority order until the next would pass the budget (at least one), in source order."""
+    chosen, total = [], 0
+    for i in order:
+        words = word_count(units[i].text)
+        if chosen and total + words > budget_words:
+            break
+        chosen.append(i)
+        total += words
+    return [units[i] for i in sorted(chosen)]
+
+
 def textrank(units: list[SourceUnit], k: int, neighbors: int = 12,
              progress: Progress | None = None) -> list[SourceUnit]:
-    n = len(units)
     if k <= 0:
         return []
-    if n <= k:
+    if len(units) <= k:
         return units
+    return [units[i] for i in sorted(textrank_order(units, neighbors, progress)[:k])]
+
+
+def textrank_order(units: list[SourceUnit], neighbors: int = 12,
+                   progress: Progress | None = None) -> list[int]:
+    """Sentence indices from highest to lowest TextRank score."""
+    n = len(units)
     try:
         vectors = TfidfVectorizer(stop_words="english").fit_transform([u.text for u in units])
     except ValueError:
-        return units[:k]  # An edgeless graph ties in source order.
+        return list(range(n))  # An edgeless graph ties in source order.
     indices, weights, offsets = [], [], [0]
     # TF-IDF rows are L2-normalized, so their dot products are cosine similarities.
     for start in range(0, n, 128):
@@ -90,12 +108,13 @@ def textrank(units: list[SourceUnit], k: int, neighbors: int = 12,
             rank = next_rank
             break
         rank = next_rank
-    best = sorted(sorted(range(n), key=lambda i: (-rank[i], i))[:k])
-    return [units[i] for i in best]
+    return sorted(range(n), key=lambda i: (-rank[i], i))
 
 
 def summarize(document: Document, model: str, k: int = 3, engine=None,
-              second_stage: bool = False, progress: Progress | None = None) -> Summary:
+              second_stage: bool = False, progress: Progress | None = None,
+              budget_words: int | None = None, truncate: bool = False) -> Summary:
+    """budget_words replaces k for Lead-k and TextRank; truncate sends one input cut to the model's budget."""
     if model not in MODELS or k < 1:
         raise ValueError("Select a known model and a positive sentence count.")
     started = time.perf_counter()
@@ -104,18 +123,22 @@ def summarize(document: Document, model: str, k: int = 3, engine=None,
     units = sentences(document)
     extractive = model in {"lead", "textrank"}
     merged = False
-    if extractive:
+    if extractive and budget_words:
+        order = range(len(units)) if model == "lead" else textrank_order(units, progress=progress)
+        parts = [Chunk(u.text, (u.reference,)) for u in within_budget(units, order, budget_words)]
+    elif extractive:
         selected = lead_k(units, k) if model == "lead" else textrank(units, k, progress=progress)
         parts = [Chunk(u.text, (u.reference,)) for u in selected]
     else:
         if engine is None:
             raise ValueError(f"{MODELS[model]} requires its own local checkpoint.")
-        chunks = chunk_sentences(units, engine.fits)
+        chunks = ([Chunk(document.text, tuple(u.reference for u in document.units))] if truncate
+                  else chunk_sentences(units, engine.fits))
         parts = []
         for index, chunk in enumerate(chunks, 1):
             if progress:
                 progress(index - 1, len(chunks), f"Summarizing chunk {index} of {len(chunks)}")
-            parts.append(Chunk(engine.generate(chunk.text), chunk.references))
+            parts.append(Chunk(engine.generate(chunk.text, truncate), chunk.references))
         if second_stage and len(parts) > 1:
             combined = " ".join(part.text for part in parts)
             if engine.fits(combined):

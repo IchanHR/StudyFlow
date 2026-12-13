@@ -85,17 +85,20 @@ class Generator:
         _, _, architecture, maximum, self.prefix = TASKS[key]
         if self.model.config.model_type != architecture:
             raise ValueError(f"Expected a {architecture} checkpoint for {key}.")
-        trained_limit = checkpoint_metadata(path).get("max_input", maximum)
-        self.limit = min(limit or maximum, maximum, trained_limit)
-        self.max_new = 112
+        metadata = checkpoint_metadata(path)
+        self.limit = min(limit or maximum, maximum, metadata.get("max_input", maximum))
+        # Generate as long as the targets the model was trained on.
+        self.max_new = metadata.get("training_settings", {}).get("max_target", 160)
 
     def fits(self, text: str) -> bool:
         return len(self.tokenizer.encode(self.prefix + text, verbose=False)) <= self.limit
 
-    def generate(self, text: str) -> str:
+    def generate(self, text: str, truncate: bool = False) -> str:
         import torch
 
+        # truncate keeps only the first tokens, the way training reads each article.
         inputs = self.tokenizer(self.prefix + text, return_token_type_ids=False, return_tensors="pt",
+                                truncation=truncate, max_length=self.limit if truncate else None,
                                 verbose=False).to(self.device)
         length = inputs.input_ids.shape[-1]
         if length > self.limit:

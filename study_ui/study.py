@@ -121,7 +121,8 @@ def display_summary(result, document):
     cols[0].metric("Source words", result.original_words)
     cols[1].metric("Summary words", result.summary_words)
     cols[2].metric("Source to summary", f"{result.compression:.2f}×" if result.compression else "n/a")
-    cols[3].metric("Processing time", f"{result.seconds:.2f} s")
+    device = "CPU" if result.extractive else device_name().upper()
+    cols[3].metric(f"Processing time ({device})", f"{result.seconds:.2f} s")
     if not result.extractive:
         st.caption("Source ranges identify the input to each draft. Check generated claims against those passages.")
     if result.merged:

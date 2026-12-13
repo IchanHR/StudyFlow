@@ -7,8 +7,8 @@ from pptx import Presentation
 from pptx.util import Inches
 
 from src.evaluation import aggregate_outputs, overlap_scores
-from src.preprocessing import DocumentError, SourceUnit, chunk_sentences, extract, sentences
-from src.summarization import lead_k, summarize, textrank
+from src.preprocessing import Document, DocumentError, SourceUnit, chunk_sentences, extract, sentences
+from src.summarization import lead_k, summarize, textrank, within_budget
 
 
 def test_txt_extraction_preserves_paragraphs_and_bullets():
@@ -70,13 +70,27 @@ def test_lead_and_textrank_use_the_expected_source_order():
     assert textrank([SourceUnit("a", "A"), SourceUnit("the", "B")], 1)[0].reference == "A"
 
 
+def test_word_budget_stops_before_passing_and_keeps_source_order():
+    units = [SourceUnit("Alpha beta gamma.", "A"), SourceUnit("Delta epsilon.", "A"),
+             SourceUnit("Zeta eta theta iota kappa.", "A")]
+    assert within_budget(units, range(3), 5) == units[:2]
+    assert within_budget(units, [2, 0, 1], 5) == [units[2]]
+    assert within_budget(units, [2, 1, 0], 7) == [units[1], units[2]]
+    doc = Document("doc", (SourceUnit(" ".join(u.text for u in units), "Article"),))
+    for model in ["lead", "textrank"]:
+        assert summarize(doc, model, budget_words=6).summary_words <= 6
+
+
 def test_metrics_compute_real_reference_agreement():
     text = "Gradient descent reduces the loss function."
     assert overlap_scores(text, text) == {"rouge1": 1, "rouge2": 1, "rougeL": 1}
-    rows = [{"task": "summary", "dataset": "fixture", "model": "lead", "rouge1": 1.0, "seconds": 0.5},
-            {"task": "summary", "dataset": "fixture", "model": "lead", "rouge1": 0.5, "seconds": 1.5}]
-    assert aggregate_outputs(rows)[0] == {"task": "summary", "dataset": "fixture", "model": "lead",
-                                    "examples": 2, "rouge1": 0.75, "seconds": 1.0}
+    rows = [{"task": "summary", "dataset": "fixture", "model": "lead", "device": "cpu", "rouge1": 1.0, "seconds": 0.5},
+            {"task": "summary", "dataset": "fixture", "model": "lead", "device": "cpu", "rouge1": 0.5, "seconds": 1.5},
+            {"task": "summary", "dataset": "fixture", "model": "lead", "device": "cuda", "seconds": 0.1}]
+    assert aggregate_outputs(rows) == [
+        {"task": "summary", "dataset": "fixture", "model": "lead", "device": "cpu", "examples": 2,
+         "rouge1": 0.75, "seconds": 1.0},
+        {"task": "summary", "dataset": "fixture", "model": "lead", "device": "cuda", "examples": 1, "seconds": 0.1}]
 
 
 def test_small_academic_workflow_without_model_weights():

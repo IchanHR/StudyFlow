@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -23,6 +24,20 @@ def fetch(url: str) -> bytes:
         return response.read()
 
 
+CITES = r"@xcite(?:[ \t]*[,;][ \t]*@xcite)*"
+
+
+def clean_arxiv(text: str) -> str:
+    """Undo the dataset's tokenization: citation and maths markers, spaces around punctuation."""
+    text = re.sub(rf"[ \t]*[\[(][ \t]*{CITES}[ \t]*[\])]", "", text)
+    text = re.sub(rf"[ \t]*{CITES}", "", text)
+    text = re.sub(r"@xmath\d+", "[math]", text)
+    text = re.sub(r"[ \t]+([,.;:?!)\]]|'s\b)", r"\1", text)
+    text = re.sub(r"([(\[])[ \t]+", r"\1", text)
+    lines = (" ".join(line.split()) for line in text.split("\n"))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
 def prepare_arxiv(args, directory):
     from datasets import load_dataset
     from huggingface_hub import HfApi
@@ -37,7 +52,7 @@ def prepare_arxiv(args, directory):
         chosen = {}
         print(f"Sampling {size} articles from {split} at {revision}", flush=True)
         for row in dataset.shuffle(seed=args.seed, buffer_size=256):
-            source, reference = row["article"].strip(), row["abstract"].strip()
+            source, reference = clean_arxiv(row["article"]), clean_arxiv(row["abstract"])
             if not source or not reference:
                 continue
             identifier = hashlib.sha256(" ".join(source.split()).encode()).hexdigest()
@@ -53,7 +68,7 @@ def prepare_arxiv(args, directory):
     for split, rows in results.items():
         write_jsonl(directory / f"{split}.jsonl", list(rows.values()))
     write_json(directory / "manifest.json", {"dataset": ARXIV, "revision": revision,
-        "seed": args.seed, "shuffle_buffer": 256, "counts": split_sizes})
+        "seed": args.seed, "shuffle_buffer": 256, "counts": split_sizes, "cleaning": "clean_arxiv v1"})
 
 
 def local_tag(node):

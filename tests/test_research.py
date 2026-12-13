@@ -2,7 +2,7 @@ import pytest
 
 from scripts.benchmark import checked_manifest
 from scripts.human_eval import form_rows, sample_for_review
-from scripts.prepare_data import parse_module
+from scripts.prepare_data import clean_arxiv, parse_module
 from src.evaluation import aggregate_ratings, csv_content, read_ratings
 from src.records import assert_disjoint, write_json
 
@@ -19,6 +19,12 @@ def test_openstax_parser_excludes_reference_text_and_review():
     </document>"""
     assert parse_module(module) == ("Sampling", "A random sample estimates the population mean.",
                                     "Reference words.", ["random sample"])
+
+
+def test_arxiv_cleaning_removes_markers_and_token_spaces():
+    text = "the mass @xmath12 of layers@xcite , see ( @xcite ; @xcite ) .\n the model 's fig . 2 ( right ) [ a ] ."
+    assert clean_arxiv(text) == "the mass [math] of layers, see.\nthe model's fig. 2 (right) [a]."
+    assert clean_arxiv(" @xcite \n ") == ""
 
 
 def test_overlapping_splits_are_rejected():

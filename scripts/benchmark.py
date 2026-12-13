@@ -1,12 +1,13 @@
 """Measure local models on held-out datasets and write inspectable results."""
 
 import argparse
-import gc
 import importlib.metadata
 import logging
+import multiprocessing
 import platform
 import random
 import time
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,6 +21,9 @@ from src.summarization import MODELS, summarize
 
 LOG = logging.getLogger(__name__)
 DATASETS = ("arxiv", "openstax")
+NEURAL = {"bart", "t5"}
+# Each model runs in a fresh process, so this is that process's memory before any model work.
+START_RSS = psutil.Process().memory_info().rss
 
 
 def measure(function, device="cpu", warmup=False):
@@ -35,7 +39,7 @@ def measure(function, device="cpu", warmup=False):
     if device == "cuda":
         torch.cuda.synchronize()
     outcome = {"seconds": time.perf_counter() - started, "device": device,
-               "cpu_rss_mib": psutil.Process().memory_info().rss / (1024 ** 2)}
+               "cpu_rss_delta_mib": (psutil.Process().memory_info().rss - START_RSS) / (1024 ** 2)}
     if device == "cuda":
         outcome["cuda_peak_mib"] = torch.cuda.max_memory_allocated() / (1024 ** 2)
     return result, outcome
@@ -60,7 +64,7 @@ def as_document(row):
 
 
 def add_contextual_scores(rows, skipped):
-    eligible = [row for row in rows if row["reference"]]
+    eligible = [row for row in rows if row["scored"] and row["reference"]]
     if not eligible:
         return
     available, detail = model_status("bertscore")
@@ -78,19 +82,66 @@ def add_contextual_scores(rows, skipped):
         row["bertscore_f1"] = score
 
 
+def run_model(dataset, key, device, rows, test_ids, args, scored):
+    """Summarize rows with one model on one device. Runs in its own process; returns outputs, skipped, metadata, load."""
+    description = f"{dataset} · summary · {MODELS[key]} · {device}"
+    engine, metadata, load, outputs = None, None, None, []
+    try:
+        if key in NEURAL:
+            metadata = (checked_manifest(key, test_ids) if dataset == "arxiv"
+                        else checkpoint_metadata(model_path(key)))
+            engine, load = measure(lambda: load_generator(key, device), device)
+        print(f"{description} · {len(rows)} examples", flush=True)
+        for index, row in enumerate(rows, 1):
+            # arXiv: one pass over the first trained tokens, like training. OpenStax: chunks, then a merge.
+            result, stats = measure(lambda: summarize(
+                as_document(row), key, engine=engine, budget_words=args.budget_words, truncate=dataset == "arxiv",
+                second_stage=dataset == "openstax" and not args.no_second_stage), device, index == 1)
+            reference = row.get("reference") or ""
+            item = {"task": "summary", "dataset": dataset, "model": MODELS[key], "id": row["id"],
+                    "attribution": row.get("attribution"), "scored": scored, "output": result.text,
+                    "source": row["source"], "reference": reference,
+                    "source_ranges": [part.references for part in result.parts],
+                    "source_words": result.original_words, "summary_words": result.summary_words,
+                    "compression": result.compression, **stats}
+            if scored and reference:
+                item.update(overlap_scores(result.text, reference))
+            outputs.append(item)
+            if index == len(rows) or index % 25 == 0:
+                print(f"  {index}/{len(rows)}", flush=True)
+    except Exception as exc:
+        LOG.warning("%s failed. See the run diagnostics.", description)
+        return [], [f"{description} · incomplete after {len(outputs)} items · {type(exc).__name__}: {exc}"], \
+            metadata, load
+    return outputs, [], metadata, load
+
+
+def in_fresh_process(function, *args):
+    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
+        return pool.submit(function, *args).result()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--datasets", nargs="+", choices=DATASETS, default=["arxiv", "openstax"])
     parser.add_argument("--summary-models", nargs="+", choices=MODELS, default=list(MODELS))
+    parser.add_argument("--devices", nargs="+", choices=("cuda", "cpu"),
+                        help="Default: cuda cpu when CUDA is available, else cpu. Scores come from the first.")
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--output", type=Path)
     parser.add_argument("--limit", type=int, default=0, help="Random sample per dataset. Zero uses all.")
+    parser.add_argument("--cpu-limit", type=int, default=30,
+                        help="Sample for BART and T5 CPU timing when CPU is not the first device.")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--k", type=int, default=3)
-    parser.add_argument("--second-stage", action="store_true")
+    parser.add_argument("--budget-words", type=int, default=120, help="Word budget for Lead-k and TextRank.")
+    parser.add_argument("--no-second-stage", action="store_true", help="Skip the OpenStax merge pass.")
     args = parser.parse_args()
-    if args.limit < 0 or args.k < 1:
-        parser.error("Use a nonnegative limit and a positive k.")
+    if args.limit < 0 or args.cpu_limit < 1 or args.budget_words < 1:
+        parser.error("Use a nonnegative limit, a positive CPU limit and a positive word budget.")
+    cuda = device_name() == "cuda"
+    devices = list(dict.fromkeys(args.devices or (["cuda", "cpu"] if cuda else ["cpu"])))
+    if "cuda" in devices and not cuda:
+        parser.error("CUDA is not available. Use --devices cpu.")
     logger = logging.getLogger()
     logger.setLevel(logging.INFO)
     if not logger.handlers:
@@ -99,7 +150,6 @@ def main():
     output = args.output or configured_path("STUDY_RESULTS_DIR", "results") / now.strftime("%Y%m%dT%H%M%S.%fZ")
     if output.exists() and any(output.iterdir()):
         parser.error(f"Use an empty output folder: {output}")
-    active_device = device_name()
     outputs, skipped, data_hashes, used_models, loads = [], [], {}, {}, {}
     for dataset in dict.fromkeys(args.datasets):
         path = args.data / dataset / "test.jsonl"
@@ -110,53 +160,30 @@ def main():
             continue
         data_hashes[dataset] = digest(path)
         test_ids = {row["id"] for row in data}
-        task = "summary"
         sampled = random.Random(args.seed).sample(data, min(args.limit, len(data))) if args.limit else data
         for key in dict.fromkeys(args.summary_models):
-            label = MODELS[key]
-            description = f"{dataset} · {task} · {label}"
             ready, detail = model_status(key)
             if not ready:
-                skipped.append(f"{description} · {detail}")
+                skipped.append(f"{dataset} · summary · {MODELS[key]} · {detail}")
                 continue
-            engine = None
-            device = active_device if key in {"bart", "t5"} else "cpu"
-            current = []
-            try:
-                if key in {"bart", "t5"} and dataset == "arxiv":
-                    used_models[key] = checked_manifest(key, test_ids)
-                elif key in {"bart", "t5"}:
-                    used_models[key] = checkpoint_metadata(model_path(key))
-                if key in {"bart", "t5"}:
-                    engine, loads[description] = measure(lambda: load_generator(key, device), device)
-                print(f"{description} · {len(sampled)} examples", flush=True)
-                for index, row in enumerate(sampled, 1):
-                    warmup = index == 1
-                    item = {"task": task, "dataset": dataset, "model": label, "id": row["id"],
-                            "attribution": row.get("attribution")}
-                    result, stats = measure(lambda: summarize(as_document(row), key, args.k, engine,
-                                                               args.second_stage), device, warmup)
-                    reference = row.get("reference") or ""
-                    item.update(output=result.text, source=row["source"], reference=reference,
-                                source_ranges=[part.references for part in result.parts],
-                                source_words=result.original_words, summary_words=result.summary_words,
-                                compression=result.compression, **stats)
-                    if reference:
-                        item.update(overlap_scores(result.text, reference))
-                    current.append(item)
-                    if index == len(sampled) or index % 25 == 0:
-                        print(f"  {index}/{len(sampled)}", flush=True)
+            # Lead-k and TextRank always run on CPU; only BART and T5 get a row per device.
+            for device in devices if key in NEURAL else ["cpu"]:
+                scored = key not in NEURAL or device == devices[0]
+                rows = sampled
+                if not scored and device == "cpu":
+                    rows = random.Random(args.seed).sample(sampled, min(args.cpu_limit, len(sampled)))
+                try:
+                    current, failed, metadata, load = in_fresh_process(
+                        run_model, dataset, key, device, rows, test_ids, args, scored)
+                except Exception as exc:  # The worker process itself died, for example out of memory.
+                    skipped.append(f"{dataset} · summary · {MODELS[key]} · {device} · {type(exc).__name__}: {exc}")
+                    continue
                 outputs.extend(current)
-            except Exception as exc:
-                skipped.append(f"{description} · incomplete after {len(current)} items · {type(exc).__name__}: {exc}")
-                LOG.warning("%s failed. See the run diagnostics.", description)
-            finally:
-                del engine
-                gc.collect()
-                if device == "cuda":
-                    import torch
-
-                    torch.cuda.empty_cache()
+                skipped.extend(failed)
+                if metadata is not None:
+                    used_models[key] = metadata
+                if load:
+                    loads[f"{dataset} · summary · {MODELS[key]} · {device}"] = load
     add_contextual_scores(outputs, skipped)
     if any("bertscore_f1" in row for row in outputs):
         record = model_path("bertscore") / "study_download.json"
@@ -171,11 +198,11 @@ def main():
         except importlib.metadata.PackageNotFoundError:
             continue
     hardware = {"platform": platform.platform(), "cpu": platform.processor(), "cuda_gpu": None}
-    if active_device == "cuda":
+    if "cuda" in devices:
         import torch
 
         hardware["cuda_gpu"] = torch.cuda.get_device_name()
-    write_json(output / "run.json", {"schema": 1, "created_at": now.isoformat(), "device": active_device,
+    write_json(output / "run.json", {"schema": 2, "created_at": now.isoformat(), "devices": devices,
         "hardware": hardware, "packages": packages, "options": options,
         "dataset_hashes": data_hashes, "models": used_models, "model_loading": loads, "warmup_examples": 1,
         "metrics": metrics, "outputs": outputs, "skipped": skipped})

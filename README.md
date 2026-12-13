@@ -58,7 +58,7 @@ $StudyPython = ".\.venv\Scripts\python.exe"
 - **arXiv** gives train, validation and test splits of full papers paired with their abstracts. Each split is a seeded sample from the official split, and the script checks that no article appears in two splits.
 - **OpenStax** gives test data only: textbook sections paired with the section summaries written by the publisher.
 
-Files go to `data/arxiv` and `data/openstax`, each with a `manifest.json` that records the source revision. Use smaller sizes for a quick test. Add `--revision <commit>` to rebuild arXiv from a known dataset version.
+Files go to `data/arxiv` and `data/openstax`, each with a `manifest.json` that records the source revision. The arXiv text is cleaned on the way in: citation markers are removed, formula placeholders become `[math]`, and the extra spaces around punctuation are removed. Use smaller sizes for a quick test. Add `--revision <commit>` to rebuild arXiv from a known dataset version.
 
 ### 2. Train BART and T5
 
@@ -67,7 +67,7 @@ Files go to `data/arxiv` and `data/openstax`, each with a `manifest.json` that r
 & $StudyPython -m training.train_t5_summary
 ```
 
-Settings are in [config/training.yaml](config/training.yaml). Both trainers use batch size 1 with gradient accumulation, Adafactor, gradient checkpointing and early stopping on validation loss. BART is trained with 768-token inputs to fit an 8 GB GPU, and T5 with 512.
+Settings are in [config/training.yaml](config/training.yaml). Both trainers use batch size 1 with gradient accumulation, Adafactor, gradient checkpointing and early stopping on validation loss. BART is trained with 1,024-token inputs and T5 with 512. If BART needs more than 7 GB of GPU memory, set its `max_input` back to 768. Early stopping ends training after one epoch without improvement.
 
 Finished models are saved to `models/bart-summary` and `models/t5-summary`. Each export includes `study_checkpoint.json`, which records the base model, settings, training article IDs and steps. The app and benchmark use it to check that the model is complete and was not trained on test articles.
 
@@ -96,12 +96,20 @@ Replace `your-team/studyflow-bart-arxiv` with the team's repo name. Create a sep
 & $StudyPython -m scripts.benchmark --output results\final
 ```
 
+How the models are compared:
+
+- **arXiv:** BART and T5 make one summary per paper from its first tokens (1,024 for BART, 512 for T5), the same way they were trained.
+- **OpenStax:** BART and T5 summarize each section chunk by chunk, then summarize the merged draft again when it fits. Add `--no-second-stage` to skip that pass.
+- **Lead-k and TextRank** pick sentences until the next one would pass a word budget (`--budget-words`, default 120), so their summaries are about as long as the neural ones. They keep at least one sentence. The app still uses its sentence sliders.
+- **Devices:** `--devices` chooses `cuda`, `cpu` or both. The default is `cuda cpu` when a GPU is available. Scores come from the first device; the other device only adds timing rows, and on CPU BART and T5 use a sample of `--cpu-limit` items (default 30). `metrics.csv` has a `device` column.
+- Each model runs in its own fresh process, so memory numbers do not depend on which model ran first.
+
 Each run writes `run.json`, `metrics.csv` and `outputs.csv` into its folder. The benchmark measures:
 
 - **ROUGE-1, ROUGE-2 and ROUGE-L**: word overlap with the reference summary (F1, with stemming, averaged over examples).
 - **BERTScore**: meaning-based similarity with the reference, using five DistilBERT layers. It needs the `bertscore` download above.
 - **Time**: seconds per example. The first example of each model is a warm-up and model loading is measured separately.
-- **Memory**: process memory (CPU RSS) after each example, and peak GPU memory when running on CUDA.
+- **Memory**: the growth in process memory (CPU RSS) since that model's process started (`cpu_rss_delta_mib`), and peak GPU memory when running on CUDA.
 
 The benchmark refuses to use a fine-tuned model if its training articles overlap the arXiv test set. Models or data that are missing are listed under `skipped` in `run.json`.
 
@@ -171,14 +179,17 @@ Every prepared record carries its own attribution text. StudyFlow extracts the O
 
 - **Lead-k** keeps the first *k* sentences of each page, slide or paragraph group.
 - **TextRank** turns each sentence into a TF-IDF vector, links each sentence to its 12 most similar sentences, runs PageRank and keeps the top *k* sentences in their original order.
-- **BART and T5** read the document in order, packed into chunks that fit the input length the model was trained with: 768 tokens for our BART and 512 for T5. Each chunk gets its own summary. An optional second pass summarizes the combined chunk summaries again when they fit in one input.
+- **BART and T5** read the document in order, packed into chunks that fit the input length the model was trained with: 1,024 tokens for our BART and 512 for T5. Each chunk gets its own summary. An optional second pass summarizes the combined chunk summaries again when they fit in one input.
 
 ## Changes from the proposal
 
 - Scope narrowed to summarization: concept selection, question generation, answer verification and flashcards were removed.
 - The zero-shot LLM upper reference was dropped.
 - SQuAD and team materials were dropped; arXiv and OpenStax remain.
-- BART is trained and run with 768-token inputs (instead of its 1,024-token maximum) to fit an 8 GB GPU.
+- BART is trained and run with its full 1,024-token input, as in the proposal.
+- The arXiv text is cleaned before use: citation markers are removed, formula placeholders become `[math]`, and spacing around punctuation is fixed.
+- Benchmark protocol: on arXiv, BART and T5 summarize the first tokens of each paper in one pass, as in training; on OpenStax they work chunk by chunk with a merge pass. Lead-k and TextRank use a 120-word budget so all summaries have similar lengths.
+- The benchmark reports separate GPU and CPU rows for BART and T5, and measures each model's memory in its own process.
 - The deployed app runs on CPU on Streamlit Community Cloud with a privately hosted fine-tuned BART.
 
 ## Limitations
@@ -187,5 +198,5 @@ Every prepared record carries its own attribution text. StudyFlow extracts the O
 - Sentence splitting and PDF header and footer removal use simple rules and can make mistakes.
 - BART and T5 can write statements that are not in the source. Always check a generated summary against the linked source passages.
 - ROUGE and BERTScore measure agreement with one reference summary, not correctness.
-- The arXiv text contains placeholders for formulas and citations. The models learn from abstracts of whole papers but summarize documents chunk by chunk, which can hurt coverage.
+- Formulas in the arXiv text appear only as `[math]` placeholders. The models learn from abstracts of whole papers but summarize documents chunk by chunk, which can hurt coverage.
 - On Streamlit Cloud, BART runs on a shared CPU, so long documents take a while to summarize.

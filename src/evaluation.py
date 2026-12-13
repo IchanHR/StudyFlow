@@ -12,7 +12,7 @@ RUBRICS = {
     "summary": ("faithfulness", "coverage", "readability"),
 }
 METRICS = {
-    "summary": ("rouge1", "rouge2", "rougeL", "bertscore_f1", "seconds", "cpu_rss_mib",
+    "summary": ("rouge1", "rouge2", "rougeL", "bertscore_f1", "seconds", "cpu_rss_delta_mib",
                 "cuda_peak_mib"),
 }
 RATING_SCALE = "1 = unacceptable · 2 = major problems · 3 = adequate · 4 = good · 5 = excellent"
@@ -43,10 +43,10 @@ def contextual_scores(predictions: list[str], references: list[str], path) -> li
 def aggregate_outputs(rows: list[dict]) -> list[dict]:
     grouped = defaultdict(list)
     for row in rows:
-        grouped[(row["task"], row["dataset"], row["model"])].append(row)
+        grouped[(row["task"], row["dataset"], row["model"], row.get("device", ""))].append(row)
     output = []
-    for (task, dataset, model), group in sorted(grouped.items()):
-        metrics = {"task": task, "dataset": dataset, "model": model, "examples": len(group)}
+    for (task, dataset, model, device), group in sorted(grouped.items()):
+        metrics = {"task": task, "dataset": dataset, "model": model, "device": device, "examples": len(group)}
         for field in METRICS[task]:
             if observed := [row[field] for row in group if row.get(field) is not None]:
                 metrics[field] = mean(observed)

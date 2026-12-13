@@ -16,7 +16,7 @@ The full plan, decisions and step checklist live in @docs/TRIM_PLAN.md. Read it 
 
 - Follow the ponytail plugin: smallest complete change, reuse what exists, delete rather than add, no new dependencies unless the plan names them.
 - Keep the existing structure and style of `src/`, `study_ui/`, `scripts/`, `training/`. Do not rewrite working pipeline code; remove the parts that are out of scope and fix what breaks.
-- Work on the `trim-summarizer` branch. Commit once per plan phase with a clear message. Never add Claude or Claude Code as a co-author: no `Co-Authored-By` trailer or other attribution lines in commits or pull requests. Do not push, add remotes or change remotes unless the user asks.
+- Work on `main`. The trim was done on `trim-summarizer` and merged back into `main`, so that branch is finished. Commit once per plan phase with a clear message. Never add Claude or Claude Code as a co-author: no `Co-Authored-By` trailer or other attribution lines in commits or pull requests. Do not push, add remotes or change remotes unless the user asks.
 - Run `python -m pytest -q` after each phase. A phase is done only when tests pass and its "Done when" checks in the plan hold.
 - If a removal breaks an import, move the small helper that is still needed (for example `normalize`) into the module that uses it instead of keeping a whole removed module.
 - Never commit secrets. The Hugging Face token lives only in `.env` locally and in Streamlit Cloud secrets.
@@ -25,13 +25,13 @@ The full plan, decisions and step checklist live in @docs/TRIM_PLAN.md. Read it 
 
 ## Environment
 
-- Windows, PowerShell, 64-bit Python 3.11, virtual environment in `.venv`.
+- Windows, PowerShell, 64-bit Python 3.11 in the conda env `studyflow` (`C:\Kenneth\Code\conda-envs\studyflow`). The README's `.venv` steps are the team's generic setup; on this laptop use the conda env.
 - Laptop GPU: NVIDIA RTX 5050 Laptop (Blackwell, 8 GB). Training needs PyTorch 2.7 or newer built for CUDA 12.8: install with `pip install torch --index-url https://download.pytorch.org/whl/cu128` before the research requirements, and check `torch.cuda.is_available()` is `True`.
 - Streamlit Cloud runs CPU only with about 1 to 2.7 GB of memory, so the deployed app must load at most one neural model (BART-base) and must use CPU-only PyTorch.
 
 ## Commands
 
 ```powershell
-& .\.venv\Scripts\python.exe -m pytest -q
-& .\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
+conda run -n studyflow python -m pytest -q
+conda run -n studyflow python -m streamlit run app.py --server.address 127.0.0.1
 ```

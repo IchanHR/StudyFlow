@@ -15,7 +15,8 @@ def sample_for_review(outputs, section_count, seed):
     rng = random.Random(seed)
     groups = defaultdict(list)
     for row in outputs:
-        if row["task"] == "summary" and row["dataset"] == "openstax":
+        # Timing-only rows from a second device repeat the same summaries.
+        if row["task"] == "summary" and row["dataset"] == "openstax" and row.get("scored", True):
             groups[row["id"]].append(row)
     sections = rng.sample(list(groups), min(section_count, len(groups)))
     result = [row for section in sections for row in groups[section]]
