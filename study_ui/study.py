@@ -4,7 +4,7 @@ import os
 import streamlit as st
 
 from src.models import ROOT, device_name, load_generator, model_path, model_status
-from src.preprocessing import DocumentError, extract
+from src.preprocessing import Chunk, DocumentError, extract
 from src.summarization import MODELS, summarize
 
 LOG = logging.getLogger(__name__)
@@ -121,6 +121,10 @@ def report_failure(action, exc):
         st.error(f"{action} failed. {exc}")
 
 
+def summary_text(result):
+    return " ".join(part.text for part in result.parts) if result.extractive else result.text
+
+
 def display_summary(result, document):
     cols = st.columns(4)
     cols[0].metric("Source words", result.original_words)
@@ -133,7 +137,10 @@ def display_summary(result, document):
     if result.merged:
         st.caption("The chunk summaries were merged into one summary.")
     source_map = {unit.reference: unit.text for unit in document.units}
-    for part in result.parts:
+    parts = result.parts
+    if result.extractive:  # picked sentences read as one paragraph, with their sources together below
+        parts = [Chunk(summary_text(result), tuple(dict.fromkeys(r for p in parts for r in p.references)))]
+    for part in parts:
         st.text(part.text or "The model returned empty text for this chunk.")
         with st.expander(f"Source · {', '.join(part.references)}"):
             for ref in part.references:
@@ -173,4 +180,4 @@ def summarization():
     if result := st.session_state.get("summaries", {}).get(selected):
         st.subheader(MODELS[selected])
         display_summary(result, document)
-        st.download_button("Download summary", result.text, "summary.txt", "text/plain")
+        st.download_button("Download summary", summary_text(result), "summary.txt", "text/plain")
