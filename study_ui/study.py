@@ -146,7 +146,7 @@ def summarization():
     k = (3 if neural else
          st.slider("Sentences per source unit" if selected == "lead" else "Sentences per document",
                    1, 20, 2 if selected == "lead" else 3, key=f"summary_length_{selected}"))
-    second_stage = neural and st.checkbox("Merge the chunk summaries into one")
+    second_stage = neural and st.checkbox("Merge the chunk summaries into one", value=True)
     too_long = neural and document.words > MAX_NEURAL_WORDS
     if too_long:
         st.warning(f"This document is longer than {MAX_NEURAL_WORDS:,} words, which would take too long on the "

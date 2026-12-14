@@ -76,7 +76,8 @@ def local_tag(node):
 
 
 def xml_text(node):
-    return " ".join("".join(node.itertext()).split())
+    # Removes empty brackets left by stripped figure links.
+    return re.sub(r"\s*\(\s*\)", "", " ".join("".join(node.itertext()).split()))
 
 
 def paragraphs(node, exclusions=()):

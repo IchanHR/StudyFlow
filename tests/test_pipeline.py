@@ -97,7 +97,7 @@ def test_merge_runs_in_rounds_until_one_summary_is_left():
 
 def test_metrics_compute_real_reference_agreement():
     text = "Gradient descent reduces the loss function."
-    assert overlap_scores(text, text) == {"rouge1": 1, "rouge2": 1, "rougeL": 1}
+    assert overlap_scores(text, text) == {"rouge1": 1, "rouge2": 1, "rougeL": 1, "rouge1_p": 1, "rouge1_r": 1}
     rows = [{"task": "summary", "dataset": "fixture", "model": "lead", "device": "cpu", "rouge1": 1.0, "seconds": 0.5},
             {"task": "summary", "dataset": "fixture", "model": "lead", "device": "cpu", "rouge1": 0.5, "seconds": 1.5},
             {"task": "summary", "dataset": "fixture", "model": "lead", "device": "cuda", "seconds": 0.1}]

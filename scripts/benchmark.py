@@ -93,9 +93,9 @@ def run_model(dataset, key, device, rows, test_ids, args, scored):
             engine, load = measure(lambda: load_generator(key, device), device)
         print(f"{description} · {len(rows)} examples", flush=True)
         for index, row in enumerate(rows, 1):
-            # arXiv: one pass over the first trained tokens, like training. OpenStax: chunks, then a merge.
+            # arXiv (or --single-pass): one pass over the first trained tokens, like training. OpenStax: chunks, then a merge.
             result, stats = measure(lambda: summarize(
-                as_document(row), key, engine=engine, budget_words=args.budget_words, truncate=dataset == "arxiv",
+                as_document(row), key, engine=engine, budget_words=args.budget_words, truncate=dataset == "arxiv" or args.single_pass,
                 second_stage=dataset == "openstax" and not args.no_second_stage), device, index == 1)
             reference = row.get("reference") or ""
             item = {"task": "summary", "dataset": dataset, "model": MODELS[key], "id": row["id"],
@@ -135,6 +135,8 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--budget-words", type=int, default=120, help="Word budget for Lead-k and TextRank.")
     parser.add_argument("--no-second-stage", action="store_true", help="Skip the OpenStax merge pass.")
+    parser.add_argument("--single-pass", action="store_true",
+                        help="BART and T5 read only the first tokens on OpenStax too, as on arXiv.")
     args = parser.parse_args()
     if args.limit < 0 or args.cpu_limit < 1 or args.budget_words < 1:
         parser.error("Use a nonnegative limit, a positive CPU limit and a positive word budget.")

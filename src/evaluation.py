@@ -12,7 +12,7 @@ RUBRICS = {
     "summary": ("faithfulness", "coverage", "readability"),
 }
 METRICS = {
-    "summary": ("rouge1", "rouge2", "rougeL", "bertscore_f1", "seconds", "cpu_rss_delta_mib",
+    "summary": ("rouge1", "rouge2", "rougeL", "rouge1_p", "rouge1_r", "bertscore_f1", "seconds", "cpu_rss_delta_mib",
                 "cuda_peak_mib"),
 }
 RATING_SCALE = "1 = unacceptable · 2 = major problems · 3 = adequate · 4 = good · 5 = excellent"
@@ -24,7 +24,9 @@ def rouge():
 
 
 def overlap_scores(prediction: str, reference: str) -> dict[str, float]:
-    return {key: score.fmeasure for key, score in rouge().score(reference, prediction).items()}
+    scores = rouge().score(reference, prediction)
+    return {**{key: score.fmeasure for key, score in scores.items()},
+            "rouge1_p": scores["rouge1"].precision, "rouge1_r": scores["rouge1"].recall}
 
 
 def contextual_scores(predictions: list[str], references: list[str], path) -> list[float]:
