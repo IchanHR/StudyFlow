@@ -28,6 +28,23 @@ Tick one option per line. Claude Code follows what is ticked and does not wait f
 - [ ] **Domain adaptation:** also train on OpenStax sections from chapters 7 and later (step B3). Recommended only if there are at least 7 days to the deadline and the lecturer accepts the change from "OpenStax test only". Default if unticked: skip B3.
 - [ ] **Smaller app chunks (512 tokens).** Recommended: leave unticked. BART already needs about 24 s per textbook section on CPU, and 512-token chunks would make that 50 to 70 s.
 
+## 0. Audit of the NLP pipeline (report only, at most 45 minutes)
+
+Before section A, read `src/`, `training/`, `scripts/` and `study_ui/study.py` and check the NLP core for correctness. Write the findings to `docs/AUDIT.md`, most serious first, each with file and line, what is wrong, and what it would change in the results.
+
+Check at least:
+- **Leakage:** no arXiv test or validation paper in the training data, and no OpenStax test section in anything used for training (`assert_disjoint`, manifests, article IDs in `study_checkpoint.json`).
+- **Metrics:** ROUGE is called as `score(reference, prediction)` in that order, stemming is on, BERTScore compares the right pairs, and means are taken over the right rows.
+- **Tokenization and lengths:** inputs and targets are cut where the config says; `fits()` and training use the same tokenizer and prefix; chunks never exceed the model's input limit.
+- **Chunking and merging:** no sentence is lost or duplicated between chunks; merge rounds end.
+- **Decoding:** the settings in `generate()` and in each checkpoint's `generation_config.json` (beams, `min_length`, `length_penalty`, `no_repeat_ngram_size`) and which one wins.
+- **Data cleaning:** what `clean_arxiv` and the OpenStax parser remove, with one cleaned example each.
+
+Rules for this step:
+- Fix a finding tonight **only** if it would make tonight's training or benchmark numbers wrong (for example leakage or a metric bug). Fix it in its own commit (`Audit: ...`) with a test, before section A.
+- Everything else (style, structure, possible improvements, anything that needs a rewrite) goes in `docs/AUDIT.md` as a recommendation for the team. Do not change it.
+- Do not refactor or rewrite working code. If the audit runs past 45 minutes, write what you have and move on to section A.
+
 ## A. Input and output fixes (no retrain)
 
 1. **PDF tables** (`src/preprocessing.py`, `_pdf()`): stop using `page.get_text(sort=True)`. Get tables with `page.find_tables()` and write each row as `cell | cell | cell`, as the PPTX reader does. Take the rest of the page with `page.get_text()` without `sort`, leaving out text inside table areas. If `find_tables()` fails on a page, fall back to plain `page.get_text()`. `_drop_running_margins` must still run on the result.
@@ -80,14 +97,14 @@ Check: run `extract()` on the one-page project update from `docs/KNOWN_ISSUES.md
 
 - Do not stop to ask. If something is unclear, take the most cautious option, write the choice in the report, and continue.
 - If a step fails, write the error in the report and continue with the steps that do not depend on it.
-- One commit for A, one for B, one for C, no co-author lines. Do not push.
+- One commit for A, one for B, one for C (plus an "Audit: ..." commit only if step 0 fixed a bug), no co-author lines. Do not push.
 - Tests must pass before each commit.
 
 ## Prompt for Claude Code
 
 ```
 Read docs/OVERNIGHT_PLAN.md, docs/KNOWN_ISSUES.md and docs/RESULTS_REPORT.md, then
-carry out the plan unattended: sections A, B and C in order (DistilBART is trained
+carry out the plan unattended: step 0 (audit, report only) and then sections A, B and C in order (DistilBART is trained
 as a third model next to bart-base, never instead of it), following the ticked
 decisions at the top (unticked = default). I am asleep, so do not wait for answers:
 pick the most cautious option when unsure, note it in docs/RESULTS_REPORT.md, and
