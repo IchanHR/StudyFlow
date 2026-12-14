@@ -47,7 +47,8 @@ Check: run `extract()` on the PDF from `docs/KNOWN_ISSUES.md` (or any small PDF 
    - `src/summarization.py` `MODELS`: add `"distilbart": "DistilBART · academic"`.
    - `config/training.yaml`: add a `distilbart` task with the same settings as `bart`.
    - Training entry point: reuse `training/train_bart.py` with a task option, or add a thin `training/train_distilbart.py` that calls the same runner. Pick whichever needs fewer lines.
-   - `scripts/benchmark.py`: accept `distilbart` in `--summary-models` and include it in the default run when its checkpoint exists.
+   - `scripts/benchmark.py`: accept `distilbart` in `--summary-models` and include it in the default run when its checkpoint exists. Also add it to `NEURAL = {"bart", "t5"}` (line 24): without that, the benchmark loads no model for DistilBART and every DistilBART row fails.
+   - `training/runner.py` (line 80): the fp16 fallback checks `task == "bart"`; make it `task in {"bart", "distilbart"}`. (The RTX 5050 supports bf16, so this only matters on other GPUs.)
    - App (`study_ui/study.py`): show DistilBART in the model picker only when its checkpoint exists, so the deployed app still loads one neural model at a time. Tests that list the models get the new entry.
    - `README.md` and `CLAUDE.md`: add DistilBART as an extra research model with a credit row (sshleifer/distilbart-cnn-6-6, Apache 2.0), and a line under "Changes from the proposal": "Added a summarization-pretrained DistilBART (trained on news) as a third model, to test whether it writes more faithful summaries than our fine-tuned bart-base." Do not describe bart-base as trained from scratch: it is a pretrained model that we fine-tuned.
    - Before training, print DistilBART's generation config (`min_length`, `length_penalty`, `num_beams`) into the report, because it carries news-summary defaults that `generate()` does not override.
