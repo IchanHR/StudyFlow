@@ -14,6 +14,9 @@ DOCUMENT_STATE = ("document", "summaries", "demo")
 APP_MODELS = {key: MODELS[key] for key in ("lead", "textrank", "bart")}
 # shortcut: a fixed word cap keeps BART from tying up a shared CPU server; raise it if the app gets a GPU.
 MAX_NEURAL_WORDS = 20_000
+MODEL_HELP = ("Lead-k takes the first sentences of each page, slide or paragraph. "
+              "TextRank picks the most central sentences of the whole document. "
+              "BART-base writes a new summary in its own words; it is slower and can make mistakes.")
 
 
 def clear_document():
@@ -31,7 +34,7 @@ def install_document(filename, data, demo=False):
 def current_document():
     doc = st.session_state.get("document")
     if doc is None:
-        st.info("Load a document in Document Upload.")
+        st.info("No document loaded yet. Upload a file, or load the sample notes, on the Document Upload page.")
     elif st.session_state.get("demo"):
         st.caption("Demo source · example course notes")
     return doc
@@ -47,11 +50,13 @@ def upload():
         try:
             with st.spinner("Extracting and cleaning source text…", show_time=True):
                 install_document(file.name, file.getvalue())
+            st.rerun()  # so the sidebar shows the new document
         except DocumentError as exc:
             st.error(str(exc))
     if demo.button("Load sample notes"):
         sample = ROOT / "fixtures" / "study_sample.txt"
         install_document(sample.name, sample.read_bytes(), demo=True)
+        st.rerun()
     if clear.button("Clear document"):
         clear_document()
         st.session_state.upload_generation = st.session_state.get("upload_generation", 0) + 1
@@ -59,8 +64,8 @@ def upload():
     document = current_document()
     if document:
         st.subheader("Extracted text")
-        st.caption(f"{document.name} · {len(document.units)} readable source units · "
-                   f"{document.words:,} words · {document.seconds:.2f} seconds")
+        st.caption(f"{document.name} · {len(document.units)} readable source units (pages, slides "
+                   f"or paragraphs) · {document.words:,} words")
         for warning in document.warnings:
             st.warning(warning)
         unit = st.selectbox("Source unit", document.units, format_func=lambda item: item.reference)
@@ -83,7 +88,7 @@ def cached_generator(key):
 
 
 def select_available(label, options, key):
-    selected = st.selectbox(label, options, format_func=options.get, key=key)
+    selected = st.selectbox(label, options, format_func=options.get, key=key, help=MODEL_HELP)
     if selected == "bart":
         try:
             st.secrets.load_if_toml_exists()  # Root-level secrets become environment variables.
@@ -122,7 +127,7 @@ def display_summary(result, document):
     cols[1].metric("Summary words", result.summary_words)
     cols[2].metric("Source to summary", f"{result.compression:.2f}×" if result.compression else "n/a")
     device = "CPU" if result.extractive else device_name().upper()
-    cols[3].metric(f"Processing time ({device})", f"{result.seconds:.2f} s")
+    cols[3].metric(f"Time ({device})", f"{result.seconds:.2f} s")
     if not result.extractive:
         st.caption("Source ranges identify the input to each draft. Check generated claims against those passages.")
     if result.merged:
@@ -146,7 +151,9 @@ def summarization():
     k = (3 if neural else
          st.slider("Sentences per source unit" if selected == "lead" else "Sentences per document",
                    1, 20, 2 if selected == "lead" else 3, key=f"summary_length_{selected}"))
-    second_stage = neural and st.checkbox("Merge the chunk summaries into one", value=True)
+    second_stage = neural and st.checkbox("Merge the chunk summaries into one", value=True,
+                                           help="Long documents are summarized in parts. When ticked, the "
+                                                "part summaries are combined into one short summary.")
     too_long = neural and document.words > MAX_NEURAL_WORDS
     if too_long:
         st.warning(f"This document is longer than {MAX_NEURAL_WORDS:,} words, which would take too long on the "
