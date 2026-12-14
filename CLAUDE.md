@@ -9,7 +9,7 @@ The full plan, decisions and step checklist live in @docs/TRIM_PLAN.md. Read it 
 ## Scope after the trim
 
 - App (Streamlit, deployed): upload a PDF, PPTX or TXT, then summarize with **Lead-k**, **TextRank** or **fine-tuned BART-base**. Two pages only: Upload and Summarization.
-- Research (laptop only, not deployed): fine-tune **BART-base** and **T5-base** on arXiv, benchmark Lead-k, TextRank, BART and T5 on **arXiv** and **OpenStax** with **ROUGE-1/2/L, BERTScore, time and memory**, and run **human evaluation** of summaries through a CLI script.
+- Research (laptop only, not deployed): fine-tune **BART-base** and **T5-base** on arXiv (plus **DistilBART**, `sshleifer/distilbart-cnn-6-6`, Apache 2.0, as an extra third model next to BART-base, never instead of it), benchmark Lead-k, TextRank, BART, T5 and DistilBART on **arXiv** and **OpenStax** with **ROUGE-1/2/L, BERTScore, time and memory**, and run **human evaluation** of summaries through a CLI script.
 - Removed: concepts, KeyBERT, question generation (cloze and T5), QA verification, flashcards, quiz, the zero-shot LLM (Qwen), SQuAD, team-material datasets, research pages in the app, React `web/`, FastAPI `studyflow/`, Docker, Oracle and Vercel hosting.
 
 ## Rules for working in this repo

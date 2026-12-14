@@ -53,3 +53,12 @@ def test_benchmark_refuses_models_trained_on_test_articles(tmp_path, monkeypatch
     assert checked_manifest("bart", {"x", "y"})["article_ids"]["train"] == ["a", "b"]
     with pytest.raises(ValueError, match="overlaps with 1 held-out"):
         checked_manifest("bart", {"c", "y"})
+
+
+def test_training_targets_end_at_a_sentence_boundary():
+    from training.runner import sentence_target
+
+    words = lambda text_target: {"input_ids": text_target.split()}  # one token per word
+    assert sentence_target("One two three. Four five six. Seven", words, 6) == "One two three. Four five six."
+    assert sentence_target("Short enough.", words, 7) == "Short enough."
+    assert sentence_target("One very long first sentence here.", words, 3) == "One very long first sentence here."

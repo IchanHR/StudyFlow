@@ -9,7 +9,21 @@ from pathlib import Path
 import yaml
 
 from src.models import ROOT, TASKS, device_name, model_path
+from src.preprocessing import sentence_pipeline
 from src.records import assert_disjoint, digest, read_jsonl, write_json
+
+
+def sentence_target(target, tokenizer, max_target):
+    """Keep the whole sentences that fit, so targets never stop mid-sentence; token truncation if none fits."""
+    length = lambda text: len(tokenizer(text_target=text)["input_ids"])
+    if length(target) <= max_target:
+        return target
+    kept = ""
+    for sentence in sentence_pipeline()(target).sents:
+        if length(target[:sentence.end_char]) > max_target:
+            break
+        kept = target[:sentence.end_char]
+    return kept or target
 
 
 def seq_features(task, rows, tokenizer, settings):
@@ -17,7 +31,7 @@ def seq_features(task, rows, tokenizer, settings):
     prefix = TASKS[task][4]
     for row in rows:
         # Only the article-level abstract is annotated. Use an article prefix for supervision.
-        source, target = prefix + row["source"], row["reference"]
+        source, target = prefix + row["source"], sentence_target(row["reference"], tokenizer, settings["max_target"])
         sample = tokenizer(source, max_length=max_input, truncation=True)
         sample["labels"] = tokenizer(text_target=target, max_length=settings["max_target"],
                                      truncation=True)["input_ids"]
@@ -45,7 +59,8 @@ def train(task):
                               EarlyStoppingCallback, Seq2SeqTrainer, Seq2SeqTrainingArguments, set_seed)
 
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
-    settings = {**{key: value for key, value in config.items() if key != "tasks"}, **config["tasks"][task]}
+    settings = {**{key: value for key, value in config.items() if key != "tasks"}, **config["tasks"][task],
+                "target_cut": "sentence"}
     if args.max_input is not None:
         settings["max_input"] = args.max_input
     if args.max_steps is not None:
@@ -77,7 +92,7 @@ def train(task):
     bf16 = active_device == "cuda" and (precision == "bf16" or
                                        (precision == "auto" and torch.cuda.is_bf16_supported()))
     fp16 = active_device == "cuda" and not bf16 and (precision == "fp16" or
-                                                   (precision == "auto" and task == "bart"))
+                                                   (precision == "auto" and task in {"bart", "distilbart"}))
     base = TASKS[task][1]
     revision = HfApi().model_info(base, revision=args.base_revision).sha
     source_hashes = {split: digest(path) for split, path in paths.items()}

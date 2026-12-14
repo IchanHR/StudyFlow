@@ -23,8 +23,8 @@ def test_upload_and_summarization_pages():
 def test_app_offers_three_summarizers_and_flags_missing_bart(monkeypatch):
     monkeypatch.delenv("STUDY_BART_REPO", raising=False)
     real_status = study.model_status
-    monkeypatch.setattr(study, "model_status", lambda key: (False, "Local checkpoint missing at bart-summary.")
-                        if key == "bart" else real_status(key))
+    monkeypatch.setattr(study, "model_status", lambda key: (False, "Local checkpoint missing.")
+                        if key in {"bart", "distilbart"} else real_status(key))
     app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
     press(app, "Load sample notes")
     app.radio[0].set_value("Summarization").run()
@@ -60,6 +60,7 @@ def test_long_documents_are_not_sent_to_bart(monkeypatch):
     app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
     press(app, "Load sample notes")
     app.radio[0].set_value("Summarization").run()
+    assert app.selectbox[0].options[-1] == "DistilBART · academic"  # offered once its checkpoint is ready
     app.selectbox[0].set_value("bart").run()
     assert "longer than 10 words" in app.warning[0].value
     assert next(button for button in app.button if button.label == "Generate summary").disabled

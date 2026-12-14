@@ -16,6 +16,12 @@ tasks:
     max_target: 160
     optimizer: adafactor
     data: data/arxiv
+  distilbart:
+    learning_rate: 0.00003
+    max_input: 1024
+    max_target: 160
+    optimizer: adafactor
+    data: data/arxiv
   t5:
     learning_rate: 0.0001
     max_input: 512

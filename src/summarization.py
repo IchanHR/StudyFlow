@@ -16,6 +16,7 @@ MODELS = {
     "textrank": "TextRank",
     "bart": "BART-base · academic",
     "t5": "T5-base · academic",
+    "distilbart": "DistilBART · academic",
 }
 
 

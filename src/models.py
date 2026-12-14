@@ -13,6 +13,7 @@ load_dotenv(ROOT / ".env")
 TASKS = {
     "bart": ("bart-summary", "facebook/bart-base", "bart", 1024, ""),
     "t5": ("t5-summary", "google-t5/t5-base", "t5", 512, "summarize: "),
+    "distilbart": ("distilbart-summary", "sshleifer/distilbart-cnn-6-6", "bart", 1024, ""),
 }
 DOWNLOADS = {
     "bertscore": ("bertscore", "distilbert/distilbert-base-uncased"),
@@ -105,7 +106,9 @@ class Generator:
         if length > self.limit:
             raise ValueError(f"The input is {length} tokens for a {self.limit}-token budget.")
         with torch.inference_mode():
-            output = self.model.generate(**inputs, max_new_tokens=self.max_new, do_sample=False, num_beams=2,
+            # Passing generation_config stops transformers rebuilding it from config.json, where DistilBART has nulls.
+            output = self.model.generate(**inputs, generation_config=self.model.generation_config,
+                                         max_new_tokens=self.max_new, do_sample=False, num_beams=2,
                                          no_repeat_ngram_size=3, early_stopping=True)  # BART's config sets these, T5's does not
         return tidy(self.tokenizer.decode(output[0], skip_special_tokens=True))
 

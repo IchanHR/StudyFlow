@@ -21,7 +21,7 @@ from src.summarization import MODELS, summarize
 
 LOG = logging.getLogger(__name__)
 DATASETS = ("arxiv", "openstax")
-NEURAL = {"bart", "t5"}
+NEURAL = {"bart", "t5", "distilbart"}
 # Each model runs in a fresh process, so this is that process's memory before any model work.
 START_RSS = psutil.Process().memory_info().rss
 

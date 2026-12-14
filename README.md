@@ -5,7 +5,7 @@ StudyFlow summarizes academic documents. You upload a PDF, PowerPoint or text fi
 The project has two parts:
 
 - **The app** (Streamlit, deployed on Streamlit Community Cloud). It offers three summarizers: **Lead-k** and **TextRank**, two simple extractive baselines that copy important sentences, and a **fine-tuned BART-base** model that writes its own summary.
-- **The research** (run on a laptop with a GPU, not deployed). The team fine-tunes **BART-base** and **T5-base** on arXiv papers and compares all four summarizers on **arXiv** and **OpenStax** textbook sections using ROUGE-1/2/L, BERTScore, time and memory, plus a human evaluation.
+- **The research** (run on a laptop with a GPU, not deployed). The team fine-tunes **BART-base** and **T5-base** (plus **DistilBART** as an extra model) on arXiv papers and compares all the summarizers on **arXiv** and **OpenStax** textbook sections using ROUGE-1/2/L, BERTScore, time and memory, plus a human evaluation.
 
 ## Run the app locally
 
@@ -65,7 +65,12 @@ Files go to `data/arxiv` and `data/openstax`, each with a `manifest.json` that r
 ```powershell
 & $StudyPython -m training.train_bart
 & $StudyPython -m training.train_t5_summary
+& $StudyPython -m training.train_distilbart
 ```
+
+DistilBART is an extra research model: [sshleifer/distilbart-cnn-6-6](https://huggingface.co/sshleifer/distilbart-cnn-6-6), a BART model already trained to summarize news, which we fine-tune on arXiv with the same settings as BART-base. It is saved to `models/distilbart-summary`. The app offers it only where that local checkpoint exists; the deployed app uses BART-base.
+
+Training targets (the abstracts) are cut at the last whole sentence that fits in 160 tokens, so the models do not learn to stop mid-sentence.
 
 Settings are in [config/training.yaml](config/training.yaml). Both trainers use batch size 1 with gradient accumulation, Adafactor, gradient checkpointing and early stopping on validation loss. BART is trained with 1,024-token inputs and T5 with 512. If BART needs more than 7 GB of GPU memory, set its `max_input` back to 768. Early stopping ends training after one epoch without improvement.
 
@@ -171,6 +176,7 @@ Never commit a real token. Locally the token lives only in `.env` or `.streamlit
 | OpenStax *Psychology 2e* | Test only | Rose M. Spielman, William J. Jenkins and Marilyn D. Lovett, OpenStax, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Archived source](https://github.com/openstax/osbooks-psychology/tree/e061043bf2). |
 | BART-base | Base model for fine-tuning | [facebook/bart-base](https://huggingface.co/facebook/bart-base), Lewis et al. (2020), Apache 2.0. |
 | T5-base | Base model for fine-tuning | [google-t5/t5-base](https://huggingface.co/google-t5/t5-base), Raffel et al. (2020), Apache 2.0. |
+| DistilBART (CNN 6-6) | Base model for fine-tuning (extra research model) | [sshleifer/distilbart-cnn-6-6](https://huggingface.co/sshleifer/distilbart-cnn-6-6), Shleifer and Rush (2020), Apache 2.0. |
 | DistilBERT | BERTScore encoder | [distilbert/distilbert-base-uncased](https://huggingface.co/distilbert/distilbert-base-uncased), Sanh et al. (2019), Apache 2.0. |
 
 Every prepared record carries its own attribution text. StudyFlow extracts the OpenStax module text and reformats the section summaries.
@@ -191,6 +197,7 @@ Every prepared record carries its own attribution text. StudyFlow extracts the O
 - Benchmark protocol: on arXiv, BART and T5 summarize the first tokens of each paper in one pass, as in training; on OpenStax they work chunk by chunk with a merge pass. Lead-k and TextRank use a 120-word budget so all summaries have similar lengths.
 - The benchmark reports separate GPU and CPU rows for BART and T5, and measures each model's memory in its own process.
 - The deployed app runs on CPU on Streamlit Community Cloud with a privately hosted fine-tuned BART.
+- Added a summarization-pretrained DistilBART (trained on news) as a third model, to test whether it writes more faithful summaries than our fine-tuned bart-base.
 
 ## Limitations
 

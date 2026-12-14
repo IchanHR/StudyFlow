@@ -153,7 +153,9 @@ def summarization():
     document = current_document()
     if document is None:
         return
-    selected, ready = select_available("Summary model", APP_MODELS, "summary_model")
+    # DistilBART is a research model: offered only where its local checkpoint exists, never downloaded.
+    options = {**APP_MODELS, **({"distilbart": MODELS["distilbart"]} if model_status("distilbart")[0] else {})}
+    selected, ready = select_available("Summary model", options, "summary_model")
     neural = selected not in {"lead", "textrank"}
     k = (3 if neural else
          st.slider("Sentences per source unit" if selected == "lead" else "Sentences per document",
