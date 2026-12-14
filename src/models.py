@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -106,7 +107,21 @@ class Generator:
         with torch.inference_mode():
             output = self.model.generate(**inputs, max_new_tokens=self.max_new, do_sample=False, num_beams=2,
                                          no_repeat_ngram_size=3, early_stopping=True)  # BART's config sets these, T5's does not
-        return self.tokenizer.decode(output[0], skip_special_tokens=True).strip()
+        return tidy(self.tokenizer.decode(output[0], skip_special_tokens=True))
+
+
+def tidy(text: str) -> str:
+    """Remove [math] placeholders and cut a trailing half sentence after the last complete one."""
+    from src.preprocessing import sentence_pipeline
+
+    # shortcut: hides arXiv math placeholders, drop if summaries need formulas
+    text = re.sub(r" ?\[math\]", "", text).strip()
+    complete = lambda part: part.rstrip("\"')]")[-1:] in {".", "!", "?"}
+    if text and not complete(text):
+        ends = [sentence.end_char for sentence in sentence_pipeline()(text).sents if complete(sentence.text.strip())]
+        if ends:
+            text = text[:ends[-1]].strip()
+    return text
 
 
 def require_model(key: str) -> Path:

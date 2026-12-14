@@ -28,7 +28,7 @@ Found by testing the app's fine-tuned BART on a real one-page project update (a 
 
 ## Diagnosis of the test page (2026-12-14)
 
-- The page is 1,221 BART tokens. Chunking gave **chunk 1 = 1,009 tokens (sections 1 to 6)** and **chunk 2 = 167 tokens (the tail)**. With the merge checkbox off (the default), the app shows the two chunk summaries separately, so the summary seen was chunk 1's.
+- The page is 1,221 BART tokens. Chunking gave **chunk 1 = 1,009 tokens (sections 1 to 6)** and **chunk 2 = 167 tokens (the tail)**. The test ran with the merge checkbox unticked (in the code it is on by default, `study_ui/study.py:161`), so the app shows the two chunk summaries separately, so the summary seen was chunk 1's.
 - Chunk 1 asks the model to fit about 1,000 tokens into at most 160. It wrote about sections 1 and 4 and hit the 160-token cap mid-sentence before reaching the rest. Training ("opening of a paper -> abstract") taught it to lean on the start of its input.
 - `_pdf()` uses `page.get_text(sort=True)`, which sorts text by position and interleaves table columns, for example: "Tree cover 2000 and annual loss Annual area statistics are available in uploaded files; raster loss-year layer still needed for GFW / UMD Hansen 2001-2025 (incl. primary forest) pixel-level analysis."
 - Without `sort=True`, PyMuPDF returns the table cells in reading order, and `page.find_tables()` returns clean rows (the PPTX path already writes table rows as "cell | cell").

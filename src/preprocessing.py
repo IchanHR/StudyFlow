@@ -16,6 +16,8 @@ import spacy
 MAX_UPLOAD = 25 * 1024 * 1024
 MAX_EXPANDED_PPTX = 250 * 1024 * 1024
 PAGE_NUMBER = re.compile(r"(?:page\s+\d+(?:\s+(?:of|/)\s+\d+)?|\d+\s*/\s*\d+)", re.I)
+REFERENCE_HEADING = re.compile(r"(?im)^[ \t]*(?:[\dIVX]+\.?[ \t]*)?(?:references|bibliography)[ \t]*$")
+HEADING_WORDS = 12
 
 
 @dataclass(frozen=True)
@@ -69,8 +71,68 @@ def _clean(text: str) -> str:
     text = unicodedata.normalize("NFC", text).replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"[\u00ad\u200b]", "", text)
     text = re.sub(r"(?m)^\s*([•●○▪◦‣]|[-*](?=[ \t]))[ \t]*", "\n\n", text)
+    text = _split_headings(text)
     paragraphs = re.split(r"\n[ \t]*\n+", text)
     return "\n\n".join(clean for part in paragraphs if (clean := " ".join(part.split())))
+
+
+def _split_headings(text: str) -> str:
+    """A short line without ending punctuation, between a finished sentence and a capitalised line, is a heading."""
+    lines = text.split("\n")
+    output, before = [], ""
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        after = lines[i + 1].strip() if i + 1 < len(lines) else ""
+        # The neighbour checks keep wrapped lines of narrow columns glued to their sentence.
+        if (stripped and len(stripped.split()) <= HEADING_WORDS and stripped[-1] not in ".!?:;,"
+                and (stripped[0].isupper() or stripped[0].isdigit())
+                and (not before or before[-1] in ".!?:") and (not after or after[0].isupper() or after[0].isdigit())):
+            line = f"\n{line}\n"
+        output.append(line)
+        before = stripped
+    return "\n".join(output)
+
+
+def _drop_reference_list(pages: list[str]) -> tuple[list[str], bool]:
+    """Cut at a References or Bibliography heading in the second half of the document."""
+    total, seen = sum(map(len, pages)), 0
+    for index, page in enumerate(pages):
+        for match in REFERENCE_HEADING.finditer(page):
+            if 2 * (seen + match.start()) >= total:
+                return [*pages[:index], page[:match.start()]], True
+        seen += len(page)
+    return pages, False
+
+
+def _page_text(page) -> str:
+    """Page text in stream order, with each table written once as 'cell | cell' rows where it starts."""
+    import pymupdf
+
+    try:
+        tables = page.find_tables().tables
+    except Exception:
+        return page.get_text()
+    if not tables:
+        return page.get_text()
+    areas = [pymupdf.Rect(table.bbox) for table in tables]
+    written, parts = set(), []
+
+    def rows(table):
+        cells = ([" ".join((cell or "").split()) for cell in row] for row in table.extract())
+        return "\n\n" + "\n\n".join(" | ".join(filter(None, row)) for row in cells if any(row)) + "\n\n"
+
+    for block in page.get_text("blocks"):
+        if block[6] != 0:
+            continue  # image block
+        middle = pymupdf.Point((block[0] + block[2]) / 2, (block[1] + block[3]) / 2)
+        inside = next((i for i, area in enumerate(areas) if middle in area), None)
+        if inside is None:
+            parts.append(block[4])
+        elif inside not in written:
+            written.add(inside)
+            parts.append(rows(tables[inside]))
+    parts.extend(rows(table) for i, table in enumerate(tables) if i not in written)
+    return "\n".join(parts)
 
 
 def _drop_running_margins(pages: list[str]) -> tuple[list[str], int]:
@@ -104,7 +166,7 @@ def _pdf(data: bytes) -> tuple[list[str], list[str]]:
     with pymupdf.open(stream=data, filetype="pdf") as pdf:
         if pdf.needs_pass:
             raise DocumentError("The PDF is password protected.")
-        pages = [page.get_text(sort=True) for page in pdf]
+        pages = [_page_text(page) for page in pdf]
         warnings = [f"Page {i} has no selectable text. It may be blank or scanned. OCR is unavailable."
                     for i, page in enumerate(pages, 1) if not page.strip()]
     cleaned, removed = _drop_running_margins(pages)
@@ -180,6 +242,9 @@ def extract(filename: str, data: bytes) -> Document:
         raise DocumentError("Save the text file as UTF-8 or BOM-marked UTF-16 and retry.") from exc
     except Exception as exc:
         raise DocumentError(f"Could not read {extension.upper()} ({type(exc).__name__}). Check that the file opens normally.") from exc
+    pages, cut = _drop_reference_list(pages)
+    if cut:
+        warnings.append(f"Left out the reference list and everything after it, from {kind.lower()} {len(pages)} on.")
     units = tuple(SourceUnit(clean, f"{kind} {i}") for i, page in enumerate(pages, 1)
                   if (clean := _clean(page)))
     if not units:

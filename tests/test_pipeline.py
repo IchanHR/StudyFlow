@@ -7,6 +7,7 @@ from pptx import Presentation
 from pptx.util import Inches
 
 from src.evaluation import aggregate_outputs, overlap_scores
+from src.models import tidy
 from src.preprocessing import Document, DocumentError, SourceUnit, chunk_sentences, extract, sentences
 from src.summarization import lead_k, summarize, textrank, within_budget
 
@@ -32,6 +33,43 @@ def test_pdf_reference_headers_and_missing_text():
     assert [u.reference for u in doc.units] == ["Page 1", "Page 2", "Page 3"]
     assert doc.units[1].text == "Meaningful paragraph 2."
     assert any("Page 4" in warning for warning in doc.warnings)
+
+
+def test_pdf_table_rows_read_in_order_and_headings_stand_alone():
+    with pymupdf.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((40, 60), "1. Project topic and problem")
+        page.insert_text((40, 80), "Bangka Belitung is a tin province.")
+        for row, cells in enumerate([("Region", "Loss"), ("Bangka", "12 ha"), ("Belitung", "7 ha")]):
+            for col, cell in enumerate(cells):
+                rect = pymupdf.Rect(40 + 150 * col, 120 + 25 * row, 190 + 150 * col, 145 + 25 * row)
+                page.draw_rect(rect, color=(0, 0, 0), width=1)
+                page.insert_text((rect.x0 + 5, rect.y0 + 17), cell)
+        page.insert_text((40, 240), "The table ends here.")
+        doc = extract("update.pdf", pdf.tobytes())
+    paragraphs = doc.text.split("\n\n")
+    assert paragraphs == ["1. Project topic and problem", "Bangka Belitung is a tin province.",
+                          "Region | Loss", "Bangka | 12 ha", "Belitung | 7 ha", "The table ends here."]
+
+
+def test_headings_split_but_wrapped_lines_stay_together():
+    doc = extract("notes.txt", ("Intro ends here.\nMethods\nWe trained a model on\npapers and on books.\n"
+                                "Short line Without stop\nends the paragraph.").encode())
+    assert doc.text.split("\n\n") == ["Intro ends here.", "Methods",
+                                      "We trained a model on papers and on books. Short line Without stop ends the paragraph."]
+
+
+def test_reference_list_is_dropped_only_in_the_second_half():
+    body = "\n\n".join(f"Finding {i} is described in detail here." for i in range(10))
+    doc = extract("paper.txt", f"References\n\n{body}\n\n7. REFERENCES\n\nSmith 2020.\n\nJones 2021.".encode())
+    assert doc.text.startswith("References") and "Finding 9" in doc.text and "Smith" not in doc.text
+    assert any("reference list" in warning for warning in doc.warnings)
+
+
+def test_generated_text_drops_math_and_half_sentences():
+    assert tidy("The gap is [math] wide. It grows with e.g. 3.5 K and in") == "The gap is wide."
+    assert tidy("No full stop here") == "No full stop here"
+    assert tidy('He said "done." Then') == 'He said "done."'
 
 
 def test_pptx_shapes_tables_and_empty_slides():
