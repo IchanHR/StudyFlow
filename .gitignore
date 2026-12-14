@@ -12,6 +12,3 @@ results/*
 !results/README.md
 training-runs/
 .coverage
-docs/SOFTWARE_REVIEW.md
-docs/RESULTS_REPORT.md
-docs/SESSION_SUMMARY.md
