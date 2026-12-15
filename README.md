@@ -21,8 +21,10 @@ py -3.11 -m venv .venv
 Open [the local app](http://localhost:8501).
 
 1. On **Document Upload**, upload a PDF, PPTX or TXT file (up to 25 MB), or click **Load sample notes**. The extracted text is shown per page, slide or paragraph.
-2. On **Summarization**, choose a summarizer and click **Generate summary**. You see the summary, word counts, how much shorter it is than the source, and the time taken. Open each **Source** box to read the passage a part came from.
+2. On **Summarization**, choose the document type (or pick a model yourself under **Advanced**) and click **Generate summary**. You see the summary, word counts, how much shorter it is than the source, and the time taken. Open each **Source** box to read the passage a part came from.
 3. Use **Clear document** to remove the upload from the session.
+
+The **Document type** choice picks the summarizer for you. **Research paper** uses BART-base, which was trained on arXiv papers and beats Lead-k and T5 there. **Textbook or lecture notes** uses TextRank, which was the most accurate model on the OpenStax textbook sections in our benchmark (see [the results report](docs/RESULTS_REPORT.md)). Tick **Choose the model myself** under **Advanced** to use any summarizer instead.
 
 Lead-k and TextRank work right away. BART needs the fine-tuned checkpoint. There are two ways to get it:
 

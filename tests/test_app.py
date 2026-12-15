@@ -16,6 +16,7 @@ def test_upload_and_summarization_pages():
     press(app, "Load sample notes")
     assert any("readable source units" in item.value for item in app.caption)
     app.radio[0].set_value("Summarization").run()
+    app.radio(key="document_type").set_value("Textbook or lecture notes").run()
     press(app, "Generate summary")
     assert any(metric.label == "Summary words" for metric in app.metric)
 
@@ -28,9 +29,12 @@ def test_app_offers_three_summarizers_and_flags_missing_bart(monkeypatch):
     app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
     press(app, "Load sample notes")
     app.radio[0].set_value("Summarization").run()
+    assert "is not available" in app.warning[0].value and "TextRank" in app.warning[0].value
+    assert next(button for button in app.button if button.label == "Generate summary").disabled
+    app.checkbox[0].check().run()
     assert app.selectbox[0].options == ["Lead-k", "TextRank", "BART-base · academic"]
     app.selectbox[0].set_value("bart").run()
-    assert "is not available" in app.warning[0].value
+    assert "is not available" in app.warning[0].value and "TextRank" not in app.warning[0].value
     assert next(button for button in app.button if button.label == "Generate summary").disabled
 
 
@@ -60,7 +64,23 @@ def test_long_documents_are_not_sent_to_bart(monkeypatch):
     app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
     press(app, "Load sample notes")
     app.radio[0].set_value("Summarization").run()
+    app.checkbox[0].check().run()
     assert app.selectbox[0].options[-1] == "DistilBART · academic"  # offered once its checkpoint is ready
     app.selectbox[0].set_value("bart").run()
     assert "longer than 10 words" in app.warning[0].value
     assert next(button for button in app.button if button.label == "Generate summary").disabled
+
+
+def test_document_type_picks_the_model_and_the_advanced_choice_wins(monkeypatch):
+    monkeypatch.setattr(study, "model_status", lambda key: (True, "ready"))
+    monkeypatch.delenv("STUDY_BART_REPO", raising=False)
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
+    press(app, "Load sample notes")
+    app.radio[0].set_value("Summarization").run()
+    model = lambda: next(item.value for item in app.caption if item.value.startswith("Model: "))
+    assert app.radio(key="document_type").value == "Research paper" and model() == "Model: BART-base · academic"
+    app.radio(key="document_type").set_value("Textbook or lecture notes").run()
+    assert model() == "Model: TextRank"
+    app.checkbox[0].check().run()
+    app.selectbox[0].set_value("lead").run()
+    assert model() == "Model: Lead-k"

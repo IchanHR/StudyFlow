@@ -17,6 +17,10 @@ MAX_NEURAL_WORDS = 20_000
 MODEL_HELP = ("Lead-k takes the first sentences of each page, slide or paragraph. "
               "TextRank picks the most central sentences of the whole document. "
               "BART-base writes a new summary in its own words; it is slower and can make mistakes.")
+# Each document type runs the model that scored best on that kind of text (docs/RESULTS_REPORT.md).
+DOCUMENT_TYPES = {"Research paper": "bart", "Textbook or lecture notes": "textrank"}
+TYPE_HELP = ["Trained on research papers. Best for papers with an abstract and sections.",
+             "Picks the most important sentences. In our tests it was the most accurate on textbook sections."]
 
 
 def clear_document():
@@ -87,8 +91,7 @@ def cached_generator(key):
     return load_generator(key)
 
 
-def select_available(label, options, key):
-    selected = st.selectbox(label, options, format_func=options.get, key=key, help=MODEL_HELP)
+def select_available(selected, options, by_type=False):
     if selected == "bart":
         try:
             st.secrets.load_if_toml_exists()  # Root-level secrets become environment variables.
@@ -100,8 +103,9 @@ def select_available(label, options, key):
     if available:
         st.caption(detail)
     else:
-        st.warning(f"{options[selected]} is not available. {detail}")
-    return selected, available
+        switch = " You can switch to Textbook or lecture notes, which uses TextRank." if by_type else ""
+        st.warning(f"{options[selected]} is not available. {detail}{switch}")
+    return available
 
 
 def progress_bar():
@@ -155,7 +159,17 @@ def summarization():
         return
     # DistilBART is a research model: offered only where its local checkpoint exists, never downloaded.
     options = {**APP_MODELS, **({"distilbart": MODELS["distilbart"]} if model_status("distilbart")[0] else {})}
-    selected, ready = select_available("Summary model", options, "summary_model")
+    kind = st.radio("Document type", DOCUMENT_TYPES, horizontal=True, captions=TYPE_HELP, key="document_type")
+    model_line = st.empty()  # filled below, once the advanced choice is known
+    with st.expander("Advanced: choose the model yourself"):
+        manual = st.checkbox("Choose the model myself", key="choose_model")
+        if manual:
+            selected = st.selectbox("Summary model", options, format_func=options.get, key="summary_model",
+                                    help=MODEL_HELP)
+    if not manual:
+        selected = DOCUMENT_TYPES[kind]
+    model_line.caption(f"Model: {options[selected]}")
+    ready = select_available(selected, options, by_type=not manual)
     neural = selected not in {"lead", "textrank"}
     k = (3 if neural else
          st.slider("Sentences per source unit" if selected == "lead" else "Sentences per document",
