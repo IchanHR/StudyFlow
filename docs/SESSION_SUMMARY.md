@@ -1,76 +1,62 @@
-# Session summary: 2026-12-13 to 2026-12-14
+# Session summary (handoff, 2026-12-15)
 
-Local only (gitignored). For passing to Claude chat together with `docs/RESULTS_REPORT.md`. A ready-to-paste review prompt is at the end.
+Read this first in a fresh session, then `CLAUDE.md`, `docs/RESULTS_REPORT.md` and `docs/KNOWN_ISSUES.md`. The previous summary (2026-12-13 to 2026-12-14) is in git: `git show 6248360:docs/SESSION_SUMMARY.md`.
 
-## In one paragraph
+## Current state
 
-Starting from the trimmed, summarization-only StudyFlow on `main`, this session reviewed the code, set up a conda env, prepared the data, applied the 10 pre-training fixes in `docs/FIX_PLAN.md`, trained BART-base and T5-base on arXiv, ran the full benchmark, then applied three more fixes suggested by Claude chat and re-ran BART and T5. Everything is committed on `main`, nothing is pushed.
+- Branch `main`. Nothing is pushed. The latest commits, newest first:
+  - `6248360` Report: add the author's own paper to the real-PDF tests
+  - `36b165b` App: merge chunk summaries off by default
+  - `64035ce` C: benchmark arXiv with chunk-and-merge, rewrite the results report after the retrain
+  - `1a0a4ca` B: cut training targets at sentence boundaries, add DistilBART as a third research model
+  - `d495a88` A: read PDF tables as rows, split headings, drop reference lists, trim half sentences and [math]
+- Tests: `python -m pytest -q` gives **24 passed**.
+- Python: plain `python` in a new shell may not be the studyflow env. Use `C:\Kenneth\Code\conda-envs\studyflow\python.exe` (torch with CUDA 12.8; the GPU works).
+- App: `.claude/launch.json` has a `studyflow` config (Streamlit on 127.0.0.1:8501). The merge checkbox is now off by default. DistilBART shows in the app only when its local checkpoint exists.
 
-## Commits from this session
+### Models (all gitignored)
 
-| Commit | What |
+| Folder | What it is |
 |---|---|
-| `40ba614` Apply pre-training fixes from FIX_PLAN | arXiv cleaning, generation length from the trained target (160), BART at 1,024 tokens, patience 1, new benchmark protocol (arXiv truncation, OpenStax chunk and merge, 120-word extractive budget, fresh process per run, GPU and CPU rows, `cpu_rss_delta_mib`), device label in the app, README and CLAUDE.md updates, 2 new tests |
-| `f5bada4` Merge chunk summaries in rounds and decode BART and T5 alike | merge in rounds until one summary is left (was skipped silently when it did not fit), `no_repeat_ngram_size=3` passed for both models, `merged` column in `outputs.csv`, README and app wording, 1 new test, gitignore for the report |
+| `models/bart-summary` | New fine-tuned BART-base (retrained 2026-12-15, sentence-cut targets, 225 steps). The one to deploy. |
+| `models/t5-summary` | New fine-tuned T5-base (225 steps). Research only. |
+| `models/distilbart-summary` | Fine-tuned DistilBART (`sshleifer/distilbart-cnn-6-6`, 225 steps). Research, local app only. |
+| `models/bertscore` | BERTScore model for the benchmark. |
+| `models/old/bart-summary`, `models/old/t5-summary` | The models before the retrain. |
 
-Diff for review: `git diff 7d2b3fe..f5bada4` (the base `7d2b3fe` is the last commit before this session).
+## Main results
 
-## Steps in order
+1. arXiv ROUGE-1: DistilBART 0.401, BART 0.361, T5 0.334. BART beats Lead-k and T5, with 95% intervals clear of zero.
+2. OpenStax: TextRank is best (ROUGE-1 0.411), ahead of BART with merge (0.374). DistilBART: 0.322 with merge, 0.363 in a single pass.
+3. The overnight fixes work: no `[math]` in outputs, 1 of 558 outputs ends mid-sentence, and PDF tables read as rows.
+4. No model is faithful on real PDFs. BART invents numbers. Merging keeps the research question and drops the results, on both long and short papers.
+5. Deployment: BART uses at most 779 MiB of RAM and 4.7 s per arXiv paper on CPU. DistilBART uses about 1,195 MiB and is up to 1.9x slower.
 
-1. **Review** of the whole repo: 3 findings (generation capped at 112 tokens while targets reach 160; benchmark memory depended on run order; patience 3 never triggers in 3 epochs). Written to `docs/SOFTWARE_REVIEW.md` (now partly out of date, all 3 are fixed).
-2. **CLAUDE.md**: work on `main` (the `trim-summarizer` branch is finished), use the conda env.
-3. **Environment**: conda env `studyflow` at `C:\Kenneth\Code\conda-envs\studyflow`, Python 3.11, torch 2.11 cu128 installed first, then `requirements-research.txt`. CUDA works on the RTX 5050 (8 GB).
-4. **Data**: arXiv 1,200 / 150 / 150 (seed 42), rebuilt after the cleaning fix; OpenStax 54 sections (`--chapters 6`). BERTScore model downloaded.
-5. **FIX_PLAN** (10 items) applied, then a smoke test: BART at 1,024 tokens peaked at 1.45 GiB of GPU memory, so 1,024 stays.
-6. **Training**: BART 48 min (validation loss 3.10, 3.03, 3.00), T5 59 min (2.87, 2.83, 2.82). Both ran all 3 epochs.
-7. **Benchmark** (all models, both datasets): `results/20261213T124606.496533Z/`.
-8. **Claude chat review** of the results found that the OpenStax merge was skipped silently for T5, that T5 decoded without blocking repeated 3-grams, and that the report had T5's learning rate wrong (1e-4, not 3e-5). All three checked in the code and confirmed, then fixed in `f5bada4`.
-9. **Benchmark re-run** for BART and T5: `results/20261213T151417.540817Z/`.
+## Open decisions
 
-## Final numbers (ROUGE-1 / ROUGE-2 / ROUGE-L / BERTScore F1, mean words)
+- **App routing by document type:** for example, TextRank for textbook text and a neural model for papers. Not decided, and nothing is built.
+- **LLM API question to the lecturer:** sent or still pending. Check with the team before adding any LLM.
+- **DistilBART comparison is unequal:** DistilBART keeps its own `min_length` 56 and `length_penalty` 2.0, so its summaries are longer (95 against 71 words on arXiv). Either rerun with matched length settings or state this in the report next to its scores.
+- **Human evaluation:** not done. Run `scripts/human_eval.py` on the 30 OpenStax sections with the raters.
+- **Hugging Face upload and Streamlit deploy:** not done. Upload the whole `models/bart-summary` folder, including `study_checkpoint.json`, to the private repo, then deploy with `STUDY_BART_REPO` and `HF_TOKEN` as secrets.
 
-| Model | arXiv (150) | OpenStax (54) |
-|---|---|---|
-| Lead-k | 0.329 / 0.080 / 0.176 / 0.774, 105 | 0.357 / 0.084 / 0.177 / 0.783, 111 |
-| TextRank | 0.279 / 0.063 / 0.163 / 0.749, 101 | **0.411 / 0.135 / 0.228 / 0.812**, 105 |
-| BART | **0.374 / 0.128** / 0.212 / **0.805**, 82 | 0.375 / 0.099 / 0.196 / 0.791, 120 |
-| T5 | 0.373 / 0.112 / **0.212** / 0.800, 89 | 0.275 / 0.063 / 0.160 / 0.769, 62 |
+## Where things live
 
-Full tables with time and memory, and the before/after for `f5bada4`, are in `docs/RESULTS_REPORT.md`.
-
-## Open points
-
-- T5's OpenStax summaries are short (62 words) because its 512-token input needs several merge rounds, each shrinking the text. Report as is, or also report with `--no-second-stage`?
-- TextRank beats both fine-tuned models on OpenStax (domain shift from arXiv to textbooks).
-- Not verified: that T5 was repeating phrases before `no_repeat_ngram_size=3` (inferred from the score jump, summaries not read).
-- The app has not been tested by hand yet.
-- Not done (team steps): human evaluation, Hugging Face upload of `models/bart-summary`, Streamlit Cloud deploy, push.
-- Housekeeping: smoke leftovers in `training-runs/` can be deleted; `results/` is gitignored, so the run folders exist only on this laptop.
-
-## Prompt for Claude chat
-
-```text
-You are reviewing work Claude Code did on StudyFlow, our NLP final project (academic summarization:
-Lead-k, TextRank, and BART-base and T5-base fine-tuned on arXiv, tested on arXiv and OpenStax, with
-a Streamlit app that runs BART on CPU). I am attaching docs/SESSION_SUMMARY.md, docs/RESULTS_REPORT.md
-and the diff `git diff 7d2b3fe..f5bada4` (commits 40ba614 and f5bada4).
-
-Please review, in this order:
-1. Correctness of the code changes, especially:
-   - src/summarization.py: the merge-in-rounds loop (termination, references kept, single-part groups
-     not re-summarized, the break when no two summaries fit together).
-   - scripts/benchmark.py: fresh process per model/dataset/device, scored vs timing-only rows,
-     arXiv truncation vs OpenStax chunk-and-merge, the 120-word extractive budget.
-   - scripts/prepare_data.py: clean_arxiv (could it drop real content?).
-   - src/models.py Generator: limit and max_new taken from the checkpoint metadata, no_repeat_ngram_size.
-2. Whether the benchmark comparison is fair, given the different summary lengths (BART 82 and T5 89
-   words on arXiv against about 100 for the extractive baselines; T5 62 words on OpenStax after
-   repeated merge rounds) and the different input lengths (BART 1,024 tokens, T5 512).
-3. Whether the conclusions in RESULTS_REPORT.md follow from the numbers, and anything stated there
-   without evidence.
-4. What we should do about the open points before writing the final report and deploying.
-
-For each problem give: where it is, a concrete case that goes wrong, and the smallest fix.
-Keep the project's rules: smallest change, reuse existing code, no new dependencies. Say plainly
-if something looks fine.
-```
+- Docs: `docs/RESULTS_REPORT.md` (full results), `docs/AUDIT.md` (the step 0 audit), `docs/KNOWN_ISSUES.md`, `docs/OVERNIGHT_PLAN.md`, `docs/TRIM_PLAN.md`.
+- Results (each with `metrics.csv`, `outputs.csv` and `run.json`):
+  - `results/final/`: all models on both datasets (arXiv single pass, OpenStax chunk-and-merge).
+  - `results/final-single-pass/`: the neural models on OpenStax in a single pass.
+  - `results/final-arxiv-merge/`: the neural models on 50 arXiv papers with chunk-and-merge.
+  - Older runs: `results/full-default/`, `results/openstax-single-pass/`, `results/20261213T*`.
+- Training logs: `training-runs/bart-v2.log`, `t5-v2.log`, `distilbart-v2.log`, `train-v2-summary.log`, `smoke-v2.log`. Older runs: `bart-train.log`, `t5-train.log`.
+- Benchmark logs: `training-runs/benchmark-final.log`, `benchmark-final-single-pass.log`, `benchmark-final-arxiv-merge.log`, `bench-v2-summary.log`. Older: `benchmark.log`, `benchmark-full.log`, `benchmark-neural.log`, `benchmark-single-pass.log`. Real-PDF run: `real-pdfs.log`.
+- Training work folders (trainer checkpoints) and all smoke-test folders were deleted on 2026-12-15 to free space; the exported models in `models/` are what remains. Resuming a training run is no longer possible; retraining starts from the base model. `training-runs/_xfer/` holds a split copy of the new BART weights (kept for a transfer).
+- Helper scripts in `training-runs/overnight/` (gitignored):
+  - `leakage.py`, `chunks.py`: audit checks.
+  - `extract_check.py` with `old_preprocessing.py`: extraction before and after A (`extract-*.txt`).
+  - `peak.py`, `smoke.ps1`, `train.ps1`, `bench.ps1`: run scripts.
+  - `analysis.py`: bootstrap, phrasing and CPU tables (`analysis.md`).
+  - `tidy_effect.py`: the effect of the tidy-up on old outputs.
+  - `real_pdfs.py`, `chunk_check.py`, `faithful_paper.py`: real-PDF tests. Every chunk summary and merge round is in `real-pdfs/*.md`.
+  - `notes.md`: working notes from the overnight run.
+- Test PDFs (gitignored, never commit): `data/real-pdfs/page2.pdf`, `2512.21602v2.pdf`, `2026267929.pdf`.
