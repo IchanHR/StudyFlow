@@ -291,6 +291,23 @@ What this shows:
 - **What the merge keeps.** The merge keeps the summary of the paper's opening, the "We investigate ..." text, and drops results from later chunks. Each merge input is treated like the start of a new paper.
 - **Research-paper phrasing** stays common in the chunk summaries: about half of BART's and DistilBART's, and about 60% of T5's.
 
+### 2026267929.pdf (the author's own conference paper; 5 main findings)
+
+The PDF is gitignored and not committed. This check was done by Claude after the overnight run, with the new BART and the merge on. It is not the team's human evaluation. Script: `training-runs/overnight/faithful_paper.py`; chunk summaries and the merge round in `training-runs/overnight/real-pdfs/2026267929__*.md`.
+
+The 5 findings:
+1. The effects depend on the architecture.
+2. PatchTST degrades severely with HMM.
+3. LSTM shows only marginal shifts.
+4. TFT improves most (lowest error, highest return, best Sharpe).
+5. No model consistently beats the naive baseline.
+
+- **Input:** 4,290 words after the reference cut, 7 chunks, 1 merge round (one group).
+- **Final summary:** 0 of 5 findings. It states the research question only.
+- **Chunk 1 reversed the conclusion:** "they outperform the previous models by significantly improving their accuracy and financial utility".
+- **Other errors:** "discrete long-term memory (LSTM)" (a wrong expansion), TFT left out of the model list, and the results table garbled in chunk 6.
+- **Reading:** short papers avoid the multi-round collapse, but one merge round still keeps the research question and drops the results.
+
 ### Research-paper phrasing in benchmark summaries
 
 This is the share of summaries containing "in this paper/article/work/study" or "we propose/present/discuss/investigate/study/show/describe/introduce".
@@ -360,6 +377,7 @@ On arXiv, the phrasing is partly correct, because the reference abstracts use it
   - `analysis.py`: bootstrap, phrasing and CPU tables (output in `analysis.md`).
   - `tidy_effect.py`: the effect of the tidy-up on old outputs.
   - `real_pdfs.py` and `chunk_check.py`: C3 (outputs in `real-pdfs/`).
+  - `faithful_paper.py`: the check on `2026267929.pdf` (outputs in `real-pdfs/2026267929__*.md`).
   - `notes.md`: raw notes from the night.
 - Old models: `models/old/bart-summary` and `models/old/t5-summary`, plus the smoke exports.
 - Older run folders (`results/20261213T124606.496533Z/` and `results/20261213T151417.540817Z/`) came before `94271ee`; they are not used here.
