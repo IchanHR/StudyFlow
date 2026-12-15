@@ -2,6 +2,8 @@
 
 Updated 2026-12-15 after the overnight run of `docs/OVERNIGHT_PLAN.md` (step 0 and sections A, B, C), done by Claude Code unattended. It replaces the 2026-12-14 report; the old numbers are kept below as "old" for comparison.
 
+Updated 2026-12-16 with "DistilBART with matched length settings" (plan `docs/FAIRNESS_TOGGLE_PLAN.md`, 4a). Findings 1 and 2 now use those runs.
+
 ## What happened overnight
 
 Run from 01:19 to 05:25 (+07:00), about 4 h 6 min in total.
@@ -325,16 +327,98 @@ This is the share of summaries containing "in this paper/article/work/study" or 
 
 On arXiv, the phrasing is partly correct, because the reference abstracts use it too. On OpenStax textbook sections, it never fits. DistilBART uses it least there, but the habit is still common, and it grows with chunk-and-merge.
 
+## DistilBART with matched length settings
+
+Added 2026-12-16 by Claude Code (plan 4a, commit `7581130`).
+
+**Why.** Until 2026-12-15, DistilBART decoded with its own news-era settings, `min_length` 56 and `length_penalty` 2.0. BART and T5 used the library defaults (0 and 1.0). `generate()` now passes `min_length=0` and `length_penalty=1.0` for every model. Every "DistilBART (old)" row in this report was produced with the old settings and is kept for comparison.
+
+**BART and T5 are unchanged.** I reran BART and T5 on 10 arXiv papers on the GPU (`results/check-unchanged`). All 20 summaries are identical, word for word, to the same paper IDs in `results/final`. The CPU path was not rerun.
+
+### Runs
+
+| Folder | What | Log |
+|---|---|---|
+| `results/final-distilbart-matched/` | DistilBART, default settings (arXiv single pass, OpenStax chunk-and-merge) | `training-runs/benchmark-final-distilbart-matched.log` |
+| `results/final-distilbart-matched-single-pass/` | OpenStax single pass | `training-runs/benchmark-final-distilbart-matched-single-pass.log` |
+| `results/final-distilbart-matched-arxiv-merge/` | arXiv chunk-and-merge, `--limit 50 --cpu-limit 10` | `training-runs/benchmark-final-distilbart-matched-arxiv-merge.log` |
+
+The 50 arXiv papers are the same IDs as in `results/final-arxiv-merge`. The runs took 51 minutes in total (00:51 to 01:42, +07:00). Step times are in `training-runs/matched-summary.log`. Merged summaries: 48 of 54 on OpenStax and 49 of 50 on arXiv, as before.
+
+### Scores
+
+| Setting | Model | ROUGE-1 | ROUGE-2 | ROUGE-L | R1 P | R1 R | BERTScore F1 | Words |
+|---|---|---|---|---|---|---|---|---|
+| arXiv single pass (150) | BART | 0.361 | 0.123 | 0.211 | 0.567 | 0.286 | 0.803 | 71 |
+| | DistilBART (old) | 0.401 | 0.132 | 0.222 | 0.512 | 0.354 | 0.803 | 95 |
+| | DistilBART (matched) | 0.390 | 0.129 | 0.219 | 0.525 | 0.335 | 0.802 | 89 |
+| OpenStax chunk-and-merge (54) | BART | 0.374 | 0.094 | 0.195 | 0.419 | 0.374 | 0.793 | 112 |
+| | DistilBART (old) | 0.322 | 0.078 | 0.185 | 0.478 | 0.266 | 0.785 | 66 |
+| | DistilBART (matched) | 0.310 | 0.074 | 0.181 | 0.479 | 0.247 | 0.783 | 61 |
+| OpenStax single pass (54) | BART | 0.326 | 0.082 | 0.182 | 0.495 | 0.275 | 0.789 | 70 |
+| | DistilBART (old) | 0.363 | 0.099 | 0.201 | 0.467 | 0.330 | 0.794 | 88 |
+| | DistilBART (matched) | 0.345 | 0.095 | 0.194 | 0.491 | 0.291 | 0.791 | 74 |
+| arXiv chunk-and-merge (50) | BART | 0.416 | 0.145 | 0.229 | 0.499 | 0.374 | 0.805 | 110 |
+| | DistilBART (old) | 0.387 | 0.120 | 0.219 | 0.520 | 0.322 | 0.800 | 90 |
+| | DistilBART (matched) | 0.390 | 0.128 | 0.224 | 0.532 | 0.324 | 0.801 | 88 |
+
+### Paired bootstrap, 95% intervals
+
+Same method as above (`training-runs/overnight/analysis.py`, reused by `matched_analysis.py`; output in `matched_analysis.md`).
+
+| Setting | A - B | Metric | Mean difference | 95% interval | Reading |
+|---|---|---|---|---|---|
+| arXiv single pass | matched - BART | ROUGE-1 | +0.029 | [+0.015, +0.045] | DistilBART better |
+| arXiv single pass | matched - BART | BERTScore | -0.001 | [-0.004, +0.003] | no clear difference |
+| arXiv single pass | matched - old DistilBART | ROUGE-1 | -0.011 | [-0.015, -0.007] | old better |
+| arXiv single pass | matched - old DistilBART | BERTScore | -0.001 | [-0.002, -0.000] | old better |
+| OpenStax chunk-and-merge | matched - BART | ROUGE-1 | -0.065 | [-0.091, -0.038] | BART better |
+| OpenStax chunk-and-merge | matched - BART | BERTScore | -0.011 | [-0.019, -0.002] | BART better |
+| OpenStax chunk-and-merge | matched - old DistilBART | ROUGE-1 | -0.012 | [-0.026, +0.001] | no clear difference |
+| OpenStax chunk-and-merge | matched - old DistilBART | BERTScore | -0.002 | [-0.006, +0.002] | no clear difference |
+| OpenStax single pass | matched - BART | ROUGE-1 | +0.019 | [-0.011, +0.049] | no clear difference |
+| OpenStax single pass | matched - BART | BERTScore | +0.002 | [-0.008, +0.012] | no clear difference |
+| OpenStax single pass | matched - old DistilBART | ROUGE-1 | -0.018 | [-0.031, -0.008] | old better |
+| OpenStax single pass | matched - old DistilBART | BERTScore | -0.003 | [-0.006, -0.001] | old better |
+| arXiv chunk-and-merge (50) | matched - BART | ROUGE-1 | -0.026 | [-0.046, -0.007] | BART better |
+| arXiv chunk-and-merge (50) | matched - BART | BERTScore | -0.004 | [-0.009, +0.002] | no clear difference |
+| arXiv chunk-and-merge (50) | matched - old DistilBART | ROUGE-1 | +0.003 | [-0.011, +0.019] | no clear difference |
+| arXiv chunk-and-merge (50) | matched - old DistilBART | BERTScore | +0.001 | [-0.002, +0.005] | no clear difference |
+
+### CPU time and memory (matched DistilBART)
+
+| Setting | Items | Max extra RAM (MiB) | CPU s/doc |
+|---|---|---|---|
+| arXiv single pass | 30 | 1,184 | 8.6 |
+| OpenStax chunk-and-merge | 30 | 1,188 | 22.6 |
+| OpenStax single pass | 30 | 1,166 | 7.2 |
+| arXiv chunk-and-merge | 10 | 1,157 | 75.3 |
+
+Practically the same as before: about 1.2 GB, against at most 779 MiB for BART.
+
+### Real PDFs (Claude Code's own check, not the human evaluation)
+
+Script `training-runs/overnight/real_pdfs_matched.py` (merge on, GPU); outputs in `training-runs/overnight/real-pdfs/*__matched-distilbart.md`.
+
+- **`2512.21602v2.pdf`:** 0 of 5 findings in the final summary, as before. Chunk 11 again has findings 1 and 2 right, and this time without the TabICL slip ("XGBoost and TabResNet remaining competitive"). Merge round 1 drops it again. The final summary keeps the opening and garbles the model list ("two TabPFN models (tabPFN and TabResnet net)"). Chunk 14 still says the models are "significantly better than those of previous models", and chunk 12 still has "multi-centre multi-Centre".
+- **`2026267929.pdf`:** 0 of 5 findings in the final summary. The old DistilBART summary had part of finding 2 (PatchTST fails worst in two sectors); the matched one has none. Chunk 7 has findings 1 and 5 right ("no model can consistently beat naive and arima baselines", effects "depending on architecture"), but the merge keeps the setup and drops them.
+- **Reading:** matching the length settings does not change the main real-PDF problem. The merge keeps a paper's opening and drops its results.
+
+### Verdict
+
+**On arXiv in a single pass, DistilBART still beats BART, but by less: ROUGE-1 +0.029 (95% interval [+0.015, +0.045]) instead of +0.040, with the same BERTScore.** Its summaries are still longer (89 against 71 words): the old settings explained only about 6 words and a quarter of the gap, so DistilBART's longer output is mostly learned, probably from its news pre-training. ROUGE still rewards that length, and the higher recall with lower precision shows it. Everywhere else it does not beat BART: BART is better on OpenStax with chunk-and-merge (-0.065) and on arXiv with chunk-and-merge (-0.026), which is the path the app uses for long papers, and there is no clear difference on OpenStax in a single pass. BART stays the model to deploy.
+
 ## Findings
 
-1. **DistilBART is the best model on arXiv by ROUGE.**
-   - ROUGE-1 0.401 against 0.361 for BART; 95% interval of the difference [+0.026, +0.055]. It is also ahead on ROUGE-2 and ROUGE-L.
+1. **DistilBART is the best model on arXiv in a single pass by ROUGE, also with matched length settings.**
+   - Matched: ROUGE-1 0.390 against 0.361 for BART; 95% interval of the difference [+0.015, +0.045]. Before matching it was 0.401 ([+0.026, +0.055]).
    - Its BERTScore is the same as BART's.
-   - Part of the gain is length: its summaries are longer (95 against 71 words) because of its `min_length` 56 and `length_penalty` 2.0, and its recall is higher (0.354 against 0.286).
-2. **On OpenStax, DistilBART is worse than BART with chunk-and-merge, and better in a single pass.**
-   - Chunk-and-merge: 0.322 against 0.374, interval [-0.079, -0.025].
-   - Single pass: 0.363 against 0.326.
-   - DistilBART's merged summaries stay short (66 words), so merging costs it recall.
+   - Its summaries are still longer (89 against 71 words) and its recall higher (0.335 against 0.286). The length is mostly learned, not caused by the old `min_length` 56 and `length_penalty` 2.0.
+   - With chunk-and-merge, the app's path for long papers, BART is better (0.416 against 0.390, interval [-0.046, -0.007]).
+2. **On OpenStax, DistilBART is worse than BART with chunk-and-merge, and not clearly different in a single pass** (matched settings).
+   - Chunk-and-merge: 0.310 against 0.374, interval [-0.091, -0.038].
+   - Single pass: 0.345 against 0.326, interval [-0.011, +0.049]. Before matching, 0.363 looked better than BART.
+   - DistilBART's merged summaries stay short (61 words), so merging costs it recall.
 3. **TextRank is still the best model on OpenStax**, ahead of BART by 0.037 ROUGE-1 (interval [+0.015, +0.058]) and on BERTScore. Domain shift remains the main point for the report: the fine-tuned models were trained only on arXiv papers, and textbook sections are a different kind of text.
 4. **BART still beats Lead-k and T5 on arXiv**, with intervals clear of zero on both ROUGE-1 and BERTScore. The new T5 fell behind: its retrained summaries are the shortest (67 words).
 5. **The overnight fixes work on what they target.**
@@ -354,7 +438,7 @@ On arXiv, the phrasing is partly correct, because the reference abstracts use it
 
 ## Open questions for the team
 
-- **Which model the app should use.** DistilBART has the best arXiv ROUGE, but costs more memory and time on CPU and is worse on OpenStax with the merge.
+- **Which model the app should use.** Since 2026-12-16 the app picks by document type: BART for research papers, TextRank for textbook or lecture notes, with a manual override. DistilBART has the best single-pass arXiv ROUGE, but loses to BART with chunk-and-merge, costs more memory and time on CPU, and is worse on OpenStax with the merge.
 - **Domain adaptation (B3).** Losing to TextRank on OpenStax is still the result. B3 was not ticked, so OpenStax stays test only.
 - **The merge step.** It loses results on long papers. A fix (for example, merging in source order with a larger summary budget, or extractive selection of chunk sentences) needs a design decision; nothing was changed tonight.
 - **Header copying.** The new BART copies a document's header lines (names, student IDs). Showing a warning, or skipping the first lines before the first heading, could be considered.
