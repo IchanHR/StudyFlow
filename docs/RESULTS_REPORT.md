@@ -40,7 +40,7 @@ Where the plan was unclear I took the most cautious option and wrote it down her
 7. **No `--max-input 768`.** Peak GPU memory in the smoke tests was 1,480 MiB for BART and 2,305 MiB for DistilBART, far below 7 GB.
 8. **arXiv chunk-and-merge run: 50 papers.** The benchmark has no "first N papers" option, so I used its existing `--limit 50`, a seeded random sample (seed 42). CPU timing used `--cpu-limit 10` instead of 30. The run took 1 h 47 min. The bootstrap rows for this run compare the same 50 papers.
 9. **Old models in the real-PDF test** ran with the new extraction and output tidy-up, so the differences come from the model. One extra run, old BART with the old extraction and no tidy-up on page2.pdf, reproduces the KNOWN_ISSUES result.
-10. **KNOWN_ISSUES fix.** It said the merge box was off "(the default)". The code default is on (`study_ui/study.py:161`), so the sentence now says the test ran with the box unticked.
+10. **KNOWN_ISSUES fix.** It said the merge box was off "(the default)". The code default was on, so the sentence now says the test ran with the box unticked. Since 2026-12-15 the app default is off: in a test on a research paper, merging dropped the conclusion chunk.
 11. **Smoke models** were exported to `models/bart-smoke-v2` and `models/distilbart-smoke-v2`, then moved to `models/old/` with the old BART and T5. Nothing was deleted.
 
 ## Where things stand
