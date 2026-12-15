@@ -7,7 +7,7 @@ from pptx import Presentation
 from pptx.util import Inches
 
 from src.evaluation import aggregate_outputs, overlap_scores
-from src.models import tidy
+from src.models import Generator, tidy
 from src.preprocessing import Document, DocumentError, SourceUnit, chunk_sentences, extract, sentences
 from src.summarization import lead_k, summarize, textrank, within_budget
 
@@ -70,6 +70,30 @@ def test_generated_text_drops_math_and_half_sentences():
     assert tidy("The gap is [math] wide. It grows with e.g. 3.5 K and in") == "The gap is wide."
     assert tidy("No full stop here") == "No full stop here"
     assert tidy('He said "done." Then') == 'He said "done."'
+
+
+def test_generate_uses_the_same_length_rules_for_every_model():
+    seen = {}
+
+    class Model:
+        generation_config = object()
+
+        def generate(self, **kwargs):
+            seen.update(kwargs)
+            return [[0]]
+
+    class Tokenizer:
+        def __call__(self, text, **kwargs):
+            return type("Inputs", (dict,), {"input_ids": type("Ids", (), {"shape": [1, 3]})(),
+                                            "to": lambda self, device: self})()
+
+        decode = staticmethod(lambda ids, skip_special_tokens: "A summary.")
+
+    generator = Generator.__new__(Generator)
+    generator.model, generator.tokenizer, generator.prefix = Model(), Tokenizer(), ""
+    generator.device, generator.limit, generator.max_new = "cpu", 10, 5
+    assert generator.generate("Some text.") == "A summary."
+    assert seen["min_length"] == 0 and seen["length_penalty"] == 1.0
 
 
 def test_pptx_shapes_tables_and_empty_slides():

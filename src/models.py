@@ -109,7 +109,8 @@ class Generator:
             # Passing generation_config stops transformers rebuilding it from config.json, where DistilBART has nulls.
             output = self.model.generate(**inputs, generation_config=self.model.generation_config,
                                          max_new_tokens=self.max_new, do_sample=False, num_beams=2,
-                                         no_repeat_ngram_size=3, early_stopping=True)  # BART's config sets these, T5's does not
+                                         no_repeat_ngram_size=3, early_stopping=True,  # BART's config sets these, T5's does not
+                                         min_length=0, length_penalty=1.0)  # every model decodes under the same length rules
         return tidy(self.tokenizer.decode(output[0], skip_special_tokens=True))
 
 
