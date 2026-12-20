@@ -1,6 +1,48 @@
 # StudyFlow: Automated Summarization of Academic Material
 
-StudyFlow summarizes academic documents. You upload a PDF, PowerPoint or text file and get a short summary, with each part linked back to the pages, slides or paragraphs it came from.
+StudyFlow summarizes academic documents and compares simple and fine-tuned summarizers on research papers and textbooks.
+
+**Live app:** https://studyflow-nlp.streamlit.app/
+
+Final project for COMP6885001 Natural Language Processing, BINUS University.
+
+## What it does
+
+1. Upload a PDF, PPTX or TXT file.
+2. Pick **Research paper** or **Textbook or lecture notes**.
+3. Get a summary of each chunk of the document, each linked to the pages, slides or paragraphs it came from.
+
+## Results at a glance
+
+- On arXiv papers, the fine-tuned BART-base beats the Lead-k baseline (ROUGE-1 0.361 against 0.329, difference +0.032 [+0.015, +0.049]) and T5-base.
+- On OpenStax textbook sections, the simple TextRank baseline beats every fine-tuned model (0.411 against 0.374 for BART). The models were trained on papers only.
+- Merging chunk summaries raises ROUGE on long papers, but on real papers the merge drops the main findings. So the app shows per-chunk summaries by default.
+
+Full method, tables and limitations: [docs/RESULTS.md](docs/RESULTS.md).
+
+## How it works
+
+1. **Extract and clean**: read the text of each page, slide or paragraph, read tables row by row, and drop headers, footers and the reference list.
+2. **Split**: split the text into sentences, then pack the sentences into chunks that fit the model's input.
+3. **Summarize**: Lead-k or TextRank pick sentences, or BART-base writes a summary of each chunk.
+4. **Show sources**: each summary part links back to the passage it came from.
+
+## Project structure
+
+```
+app.py              Streamlit entry point (two pages)
+study_ui/           Upload and Summarization pages
+src/                extraction, sentence splitting, summarizers, model loading, metrics
+scripts/            data preparation, benchmark, paired bootstrap (compare.py), human evaluation
+training/           fine-tuning of BART-base, T5-base and DistilBART
+config/             training settings
+tests/              pytest suite
+fixtures/           sample notes used by the app and the tests
+docs/RESULTS.md     results report
+data/, models/, results/   local only, not committed (see the README in each)
+```
+
+## The two parts
 
 The project has two parts:
 
@@ -89,7 +131,7 @@ The deployed app downloads BART from a private Hugging Face repo. Upload the **w
 & .\.venv\Scripts\huggingface-cli.exe upload your-team/studyflow-bart-arxiv models\bart-summary . --private
 ```
 
-Replace `your-team/studyflow-bart-arxiv` with the team's repo name. Create a separate **read** token for the app.
+Replace `your-team/studyflow-bart-arxiv` with the team's repo name. Log in with a **write** token for the upload, and create a separate **read** token for the app. Check on huggingface.co that the repo is **Private**.
 
 ### 4. Run the benchmark
 
@@ -99,7 +141,7 @@ Replace `your-team/studyflow-bart-arxiv` with the team's repo name. Create a sep
 # Quick check with the two baselines on 8 examples per dataset
 & $StudyPython -m scripts.benchmark --summary-models lead textrank --limit 8
 
-# Full run on the arXiv and OpenStax test sets with all four summarizers
+# Full run on the arXiv and OpenStax test sets with all five summarizers
 & $StudyPython -m scripts.benchmark --output results\final
 ```
 
@@ -138,7 +180,7 @@ The benchmark refuses to use a fine-tuned model if its training articles overlap
 & $StudyPython -m scripts.human_eval results\final --ratings results\completed_ratings.csv
 ```
 
-The form, `human_forms.csv`, shows every summarizer's output for 30 randomly chosen OpenStax sections, in random order and without model names. Reviewers use anonymous codes and rate each summary from 1 to 5 on:
+The form, `human_forms.csv`, shows every summarizer's output for 30 randomly chosen OpenStax sections (change with `--sections`; the choice is seeded with `--seed`, default 42), in random order and without model names. Reviewers use anonymous codes and rate each summary from 1 to 5 on:
 
 - **Faithfulness**: does it only say what the source says?
 - **Coverage**: does it include the main points?
@@ -172,7 +214,7 @@ The coordinator keeps `human_key.json`, which links each form row to its model. 
    HF_TOKEN = "hf_your_read_token"
    ```
 
-   Keep them at the top level, not under a `[section]`, so the app can read them.
+   Keep them at the top level, not under a `[section]`, so the app can read them. Use the read token, never the write token. If you change the secrets later, use **Reboot app** so the app reads them again.
 5. Deploy. Streamlit Cloud installs `requirements.txt`, which uses CPU-only PyTorch to stay within the free memory limit. The first person to choose BART waits while the model downloads (about 560 MB). After that it stays loaded until the app restarts. The app downloads a fixed version of the model (`BART_REVISION` in `study_ui/study.py`). To update the model, upload it to the same Hugging Face repo and change `BART_REVISION` to the new commit.
 
 Never commit a real token. Locally the token lives only in `.env` or `.streamlit/secrets.toml`, which are both ignored by git.
@@ -191,10 +233,12 @@ Never commit a real token. Locally the token lives only in `.env` or `.streamlit
 
 Every prepared record carries its own attribution text. StudyFlow extracts the OpenStax module text and reformats the section summaries.
 
+Parts of the code and documentation were written with the help of an AI assistant (Claude). The experiments, results and decisions were checked by the team.
+
 ## How the summarizers work
 
-- **Lead-k** keeps the first *k* sentences of each page, slide or paragraph group.
-- **TextRank** turns each sentence into a TF-IDF vector, links each sentence to its 12 most similar sentences, runs PageRank and keeps the top *k* sentences in their original order.
+- **Lead-k** keeps the first sentences of the document until the next one would pass a word budget (120 words by default).
+- **TextRank** turns each sentence into a TF-IDF vector, links each sentence to its 12 most similar sentences, runs PageRank and keeps the highest-ranked sentences within the same word budget, in their original order.
 - **BART and T5** read the document in order, packed into chunks that fit the input length the model was trained with: 1,024 tokens for our BART and 512 for T5. Each chunk gets its own summary. An optional merge step combines the chunk summaries into one: it packs them into inputs that fit, summarizes each, and repeats until one summary is left.
 
 ## Changes from the proposal
