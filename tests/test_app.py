@@ -50,7 +50,8 @@ def test_bart_download_runs_once_per_repo_and_only_when_missing(tmp_path, monkey
     study.download_bart(None)
     study.download_bart("team/bart")
     study.download_bart("team/bart")
-    assert calls == [("team/bart", {"local_dir": tmp_path / "bart-summary", "token": "hf_test"})]
+    assert calls == [("team/bart", {"revision": study.BART_REVISION, "local_dir": tmp_path / "bart-summary",
+                                      "token": "hf_test"})]
     monkeypatch.setattr(study, "model_status", lambda key: (True, "ready"))
     study.download_bart("team/other")
     assert len(calls) == 1

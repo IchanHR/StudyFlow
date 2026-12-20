@@ -14,6 +14,8 @@ DOCUMENT_STATE = ("document", "summaries", "demo")
 APP_MODELS = {key: MODELS[key] for key in ("lead", "textrank", "bart")}
 # shortcut: a fixed word cap keeps BART from tying up a shared CPU server; raise it if the app gets a GPU.
 MAX_NEURAL_WORDS = 20_000
+# Hugging Face commit of the benchmarked checkpoint (best_validation_loss 2.9524946).
+BART_REVISION = "b640caf5369b136220658c5f1f6baab1be8f67cc"
 MODEL_HELP = ("Lead-k takes the first sentences of the document until the word budget is reached. "
               "TextRank picks the most central sentences of the whole document. "
               "BART-base writes a new summary in its own words; it is slower and can make mistakes.")
@@ -83,7 +85,8 @@ def download_bart(repository):
     if repository and not model_status("bart")[0]:
         from huggingface_hub import snapshot_download
 
-        snapshot_download(repository, local_dir=model_path("bart"), token=os.getenv("HF_TOKEN") or None)
+        snapshot_download(repository, revision=BART_REVISION, local_dir=model_path("bart"),
+                          token=os.getenv("HF_TOKEN") or None)
 
 
 @st.cache_resource(show_spinner=False)

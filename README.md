@@ -165,7 +165,7 @@ The coordinator keeps `human_key.json`, which links each form row to its model. 
    ```
 
    Keep them at the top level, not under a `[section]`, so the app can read them.
-5. Deploy. Streamlit Cloud installs `requirements.txt`, which uses CPU-only PyTorch to stay within the free memory limit. The first person to choose BART waits while the model downloads (about 560 MB). After that it stays loaded until the app restarts.
+5. Deploy. Streamlit Cloud installs `requirements.txt`, which uses CPU-only PyTorch to stay within the free memory limit. The first person to choose BART waits while the model downloads (about 560 MB). After that it stays loaded until the app restarts. The app downloads a fixed version of the model (`BART_REVISION` in `study_ui/study.py`). To update the model, upload it to the same Hugging Face repo and change `BART_REVISION` to the new commit.
 
 Never commit a real token. Locally the token lives only in `.env` or `.streamlit/secrets.toml`, which are both ignored by git.
 
