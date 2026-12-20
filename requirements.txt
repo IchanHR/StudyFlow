@@ -1,6 +1,6 @@
 # Streamlit Community Cloud installs this file. CPU-only PyTorch keeps the app within the free memory limit.
 --extra-index-url https://download.pytorch.org/whl/cpu
-streamlit>=1.42,<2
+streamlit>=1.68,<2
 spacy>=3.8.5,<3.9
 scikit-learn>=1.6,<2
 PyMuPDF>=1.25,<2

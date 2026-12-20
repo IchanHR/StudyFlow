@@ -14,7 +14,7 @@ LOG = logging.getLogger(__name__)
 DOCUMENT_STATE = ("document", "summaries", "demo")
 # T5 stays in MODELS for the benchmark; the deployed app loads at most one neural model.
 APP_MODELS = {key: MODELS[key] for key in ("lead", "textrank", "bart")}
-# shortcut: a fixed word cap keeps BART from tying up a shared CPU server; raise it if the app gets a GPU.
+# A fixed word cap keeps BART from tying up a shared CPU server; raise it if the app gets a GPU.
 MAX_NEURAL_WORDS = 20_000
 # Hugging Face commit of the benchmarked checkpoint (best_validation_loss 2.9524946).
 BART_REVISION = "b640caf5369b136220658c5f1f6baab1be8f67cc"

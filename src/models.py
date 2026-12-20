@@ -118,7 +118,7 @@ def tidy(text: str) -> str:
     """Remove [math] placeholders and cut a trailing half sentence after the last complete one."""
     from src.preprocessing import sentence_pipeline
 
-    # shortcut: hides arXiv math placeholders, drop if summaries need formulas
+    # Hides arXiv math placeholders; drop this if summaries need formulas.
     text = re.sub(r" ?\[math\]", "", text).strip()
     complete = lambda part: part.rstrip("\"')]")[-1:] in {".", "!", "?"}
     if text and not complete(text):
