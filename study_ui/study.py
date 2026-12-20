@@ -1,5 +1,6 @@
 import logging
 import os
+from pathlib import Path
 
 import streamlit as st
 
@@ -21,8 +22,9 @@ MODEL_HELP = ("Lead-k takes the first sentences of the document until the word b
               "BART-base writes a new summary in its own words; it is slower and can make mistakes.")
 # Each document type runs the model that scored best on that kind of text (docs/RESULTS_REPORT.md).
 DOCUMENT_TYPES = {"Research paper": "bart", "Textbook or lecture notes": "textrank"}
-TYPE_HELP = ["Trained on research papers. Best for papers with an abstract and sections.",
-             "Picks the most important sentences. In our tests it was the most accurate on textbook sections."]
+TYPE_HELP = {"Research paper": "Trained on research papers. Best for papers with an abstract and sections.",
+             "Textbook or lecture notes": "Picks the most important sentences. In our tests it was the most "
+                                          "accurate on textbook sections."}
 
 
 def clear_document():
@@ -69,6 +71,8 @@ def upload():
         st.rerun()
     document = current_document()
     if document:
+        if st.button("Continue to Summarization", type="primary"):
+            st.switch_page(st.Page(summarization))
         st.subheader("Extracted text")
         st.caption(f"{document.name} · {len(document.units)} readable source units (pages, slides "
                    f"or paragraphs) · {document.words:,} words")
@@ -162,7 +166,9 @@ def summarization():
         return
     # DistilBART is a research model: offered only where its local checkpoint exists, never downloaded.
     options = {**APP_MODELS, **({"distilbart": MODELS["distilbart"]} if model_status("distilbart")[0] else {})}
-    kind = st.radio("Document type", DOCUMENT_TYPES, horizontal=True, captions=TYPE_HELP, key="document_type")
+    kind = st.segmented_control("Document type", list(DOCUMENT_TYPES), default="Research paper", required=True,
+                                key="document_type")
+    st.caption(TYPE_HELP[kind])
     model_line = st.empty()  # filled below, once the advanced choice is known
     with st.expander("Advanced: choose the model yourself"):
         manual = st.checkbox("Choose the model myself", key="choose_model")
@@ -201,4 +207,5 @@ def summarization():
     if result := st.session_state.get("summaries", {}).get(selected):
         st.subheader(MODELS[selected])
         display_summary(result, document)
-        st.download_button("Download summary", summary_text(result), "summary.txt", "text/plain")
+        st.download_button("Download summary", summary_text(result), f"{Path(document.name).stem}-summary.txt",
+                           "text/plain")

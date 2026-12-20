@@ -9,13 +9,13 @@ from study_ui import study
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 st.set_page_config(page_title="StudyFlow", page_icon="📚", layout="wide")
 
-PAGES = {
-    "Document Upload": study.upload,
-    "Summarization": study.summarization,
-}
-
+page = st.navigation([
+    st.Page(study.upload, title="Document Upload", icon=":material/upload_file:", default=True),
+    st.Page(study.summarization, title="Summarization", icon=":material/summarize:"),
+])
 st.sidebar.title("StudyFlow")
-page = st.sidebar.radio("Page", list(PAGES))
 if document := st.session_state.get("document"):
-    st.sidebar.caption(f"Active document · {document.name}")
-PAGES[page]()
+    st.sidebar.caption(f"Active document · {document.name} · {document.words:,} words")
+st.sidebar.caption("About: StudyFlow summarizes academic papers, textbooks and lecture notes. "
+                   "[Source on GitHub](https://github.com/IchanHR/StudyFlow)")
+page.run()
