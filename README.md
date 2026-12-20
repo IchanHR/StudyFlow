@@ -107,7 +107,7 @@ How the models are compared:
 
 - **arXiv:** BART and T5 make one summary per paper from its first tokens (1,024 for BART, 512 for T5), the same way they were trained.
 - **OpenStax:** BART and T5 summarize each section chunk by chunk, then merge the chunk summaries into one, in rounds when they do not fit in one input. Add `--no-second-stage` to skip that pass.
-- **Lead-k and TextRank** pick sentences until the next one would pass a word budget (`--budget-words`, default 120), so their summaries are about as long as the neural ones. They keep at least one sentence. The app still uses its sentence sliders.
+- **Lead-k and TextRank** pick sentences until the next one would pass a word budget (`--budget-words`, default 120), so their summaries are about as long as the neural ones. They keep at least one sentence. The app uses the same 120-word budget by default.
 - **Devices:** `--devices` chooses `cuda`, `cpu` or both. The default is `cuda cpu` when a GPU is available. Scores come from the first device; the other device only adds timing rows, and on CPU BART and T5 use a sample of `--cpu-limit` items (default 30). `metrics.csv` has a `device` column.
 - Each model runs in its own fresh process, so memory numbers do not depend on which model ran first.
 

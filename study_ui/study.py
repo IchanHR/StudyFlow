@@ -14,7 +14,7 @@ DOCUMENT_STATE = ("document", "summaries", "demo")
 APP_MODELS = {key: MODELS[key] for key in ("lead", "textrank", "bart")}
 # shortcut: a fixed word cap keeps BART from tying up a shared CPU server; raise it if the app gets a GPU.
 MAX_NEURAL_WORDS = 20_000
-MODEL_HELP = ("Lead-k takes the first sentences of each page, slide or paragraph. "
+MODEL_HELP = ("Lead-k takes the first sentences of the document until the word budget is reached. "
               "TextRank picks the most central sentences of the whole document. "
               "BART-base writes a new summary in its own words; it is slower and can make mistakes.")
 # Each document type runs the model that scored best on that kind of text (docs/RESULTS_REPORT.md).
@@ -171,9 +171,10 @@ def summarization():
     model_line.caption(f"Model: {options[selected]}")
     ready = select_available(selected, options, by_type=not manual)
     neural = selected not in {"lead", "textrank"}
-    k = (3 if neural else
-         st.slider("Sentences per source unit" if selected == "lead" else "Sentences per document",
-                   1, 20, 2 if selected == "lead" else 3, key=f"summary_length_{selected}"))
+    # Same 120-word budget as the benchmark (scripts/benchmark.py --budget-words).
+    budget = None if neural else st.slider("Summary length (words)", 40, 400, 120, 20,
+                                           key=f"summary_length_{selected}",
+                                           help="120 words is the length we tested.")
     second_stage = neural and st.checkbox("Merge the chunk summaries into one", value=False,
                                            help="Long documents are summarized in parts. When ticked, the "
                                                 "part summaries are combined into one short summary.")
@@ -188,7 +189,8 @@ def summarization():
                 if neural:
                     st.write(f"Loading {MODELS[selected]} on {device_name()}.")
                     engine = cached_generator(selected)
-                result = summarize(document, selected, k, engine, second_stage, progress_bar())
+                result = summarize(document, selected, engine=engine, second_stage=second_stage,
+                                   progress=progress_bar(), budget_words=budget)
                 st.session_state.setdefault("summaries", {})[selected] = result
                 status.update(label="Summary complete", state="complete", expanded=False)
         except Exception as exc:

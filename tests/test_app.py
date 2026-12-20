@@ -84,3 +84,15 @@ def test_document_type_picks_the_model_and_the_advanced_choice_wins(monkeypatch)
     app.checkbox[0].check().run()
     app.selectbox[0].set_value("lead").run()
     assert model() == "Model: Lead-k"
+
+
+def test_app_extractive_summaries_use_the_benchmark_budget(monkeypatch):
+    calls = []
+    real = study.summarize
+    monkeypatch.setattr(study, "summarize", lambda *args, **kwargs: calls.append(kwargs) or real(*args, **kwargs))
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
+    press(app, "Load sample notes")
+    app.radio[0].set_value("Summarization").run()
+    app.radio(key="document_type").set_value("Textbook or lecture notes").run()
+    press(app, "Generate summary")
+    assert calls[-1]["budget_words"] == 120
