@@ -24,7 +24,7 @@ CPU_SECONDS_PER_CHUNK = 25
 MODEL_HELP = ("Lead-k takes the first sentences of the document until the word budget is reached. "
               "TextRank picks the most central sentences of the whole document. "
               "BART-base writes a new summary in its own words; it is slower and can make mistakes.")
-# Each document type runs the model that scored best on that kind of text (docs/RESULTS_REPORT.md).
+# Each document type runs the model that scored best on that kind of text (docs/RESULTS.md).
 DOCUMENT_TYPES = {"Research paper": "bart", "Textbook or lecture notes": "textrank"}
 TYPE_HELP = {"Research paper": "Trained on research papers. Best for papers with an abstract and sections.",
              "Textbook or lecture notes": "Picks the most important sentences. In our tests it was the most "

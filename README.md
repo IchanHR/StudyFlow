@@ -24,7 +24,7 @@ Open [the local app](http://localhost:8501).
 2. On **Summarization**, choose the document type (or pick a model yourself under **Advanced**) and click **Generate summary**. You see the summary, word counts, how much shorter it is than the source, and the time taken. Open each **Source** box to read the passage a part came from.
 3. Use **Clear document** to remove the upload from the session.
 
-The **Document type** choice picks the summarizer for you. **Research paper** uses BART-base, which was trained on arXiv papers and beats Lead-k and T5 there. **Textbook or lecture notes** uses TextRank, which was the most accurate model on the OpenStax textbook sections in our benchmark (see [the results report](docs/RESULTS_REPORT.md)). Tick **Choose the model myself** under **Advanced** to use any summarizer instead.
+The **Document type** choice picks the summarizer for you. **Research paper** uses BART-base, which was trained on arXiv papers and beats Lead-k and T5 there. **Textbook or lecture notes** uses TextRank, which was the most accurate model on the OpenStax textbook sections in our benchmark (see [the results report](docs/RESULTS.md)). Tick **Choose the model myself** under **Advanced** to use any summarizer instead.
 
 Lead-k and TextRank work right away. BART needs the fine-tuned checkpoint. There are two ways to get it:
 
