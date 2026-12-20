@@ -96,3 +96,7 @@ def test_app_extractive_summaries_use_the_benchmark_budget(monkeypatch):
     app.segmented_control(key="document_type").set_value("Textbook or lecture notes").run()
     press(app, "Generate summary")
     assert calls[-1]["budget_words"] == 120
+
+
+def test_neural_time_estimate():
+    assert [study.neural_estimate(words) for words in (0, 600, 4290)] == [0, 25, 200]

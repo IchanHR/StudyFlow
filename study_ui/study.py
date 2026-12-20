@@ -1,4 +1,5 @@
 import logging
+import math
 import os
 from pathlib import Path
 
@@ -17,6 +18,9 @@ APP_MODELS = {key: MODELS[key] for key in ("lead", "textrank", "bart")}
 MAX_NEURAL_WORDS = 20_000
 # Hugging Face commit of the benchmarked checkpoint (best_validation_loss 2.9524946).
 BART_REVISION = "b640caf5369b136220658c5f1f6baab1be8f67cc"
+# Measured on Streamlit Cloud CPU: a 4,290-word paper made 7 chunks and took about 170 s (about 24 s a chunk).
+WORDS_PER_CHUNK = 600
+CPU_SECONDS_PER_CHUNK = 25
 MODEL_HELP = ("Lead-k takes the first sentences of the document until the word budget is reached. "
               "TextRank picks the most central sentences of the whole document. "
               "BART-base writes a new summary in its own words; it is slower and can make mistakes.")
@@ -25,6 +29,11 @@ DOCUMENT_TYPES = {"Research paper": "bart", "Textbook or lecture notes": "textra
 TYPE_HELP = {"Research paper": "Trained on research papers. Best for papers with an abstract and sections.",
              "Textbook or lecture notes": "Picks the most important sentences. In our tests it was the most "
                                           "accurate on textbook sections."}
+
+
+def neural_estimate(words):
+    """Rough CPU seconds for BART on a document of this length."""
+    return math.ceil(words / WORDS_PER_CHUNK) * CPU_SECONDS_PER_CHUNK
 
 
 def clear_document():
@@ -191,6 +200,14 @@ def summarization():
     if too_long:
         st.warning(f"This document is longer than {MAX_NEURAL_WORDS:,} words, which would take too long on the "
                    "shared server. Use TextRank or Lead-k, or upload a shorter part.")
+    if neural and not too_long:
+        seconds = neural_estimate(document.words)
+        if device_name() != "cpu" or seconds <= 60:
+            st.caption("Estimated time: under a minute.")
+        else:
+            st.caption(f"Estimated time: about {round(seconds / 60)} minutes on the free server.")
+            st.info("Long papers take a few minutes on the free server. Keep this tab open and do not change "
+                    "settings while it runs, because that restarts the summary.")
     if st.button("Generate summary", type="primary", disabled=not ready or too_long):
         try:
             with st.status("Generating summary", expanded=True) as status:
@@ -198,8 +215,9 @@ def summarization():
                 if neural:
                     st.write(f"Loading {MODELS[selected]} on {device_name()}.")
                     engine = cached_generator(selected)
-                result = summarize(document, selected, engine=engine, second_stage=second_stage,
-                                   progress=progress_bar(), budget_words=budget)
+                with st.spinner("Working", show_time=True):
+                    result = summarize(document, selected, engine=engine, second_stage=second_stage,
+                                       progress=progress_bar(), budget_words=budget)
                 st.session_state.setdefault("summaries", {})[selected] = result
                 status.update(label="Summary complete", state="complete", expanded=False)
         except Exception as exc:
