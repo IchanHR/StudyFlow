@@ -133,14 +133,10 @@ The app runs on Streamlit Community Cloud on CPU only, with about 1 to 2.7 GB of
 
 The times above were measured on a laptop CPU. The memory figure is the growth in process memory after each document, not the true peak during generation. On Streamlit Cloud, a 4,290-word paper took about 170 s (measured once on the live app). The app downloads BART from a private Hugging Face repo, pinned to the exact checkpoint that was benchmarked.
 
-## 9. Human evaluation
-
-In progress. The planned protocol: 30 OpenStax sections, BART and TextRank, blinded, at least two raters per summary. Raters count invented numbers, invented claims and reversed results, and agreement is reported with Cohen's kappa. Results will be added here.
-
-## 10. Limitations
+## 9. Limitations
 
 - The app's default (per-chunk summaries with no merge) has no benchmark score. The benchmark scores single pass and chunk-and-merge only.
 - The training run is small: 1,200 papers and 225 optimizer steps per model.
 - The arXiv training data is lowercase, while textbooks and real uploads have capitals. ROUGE and uncased BERTScore hide this difference.
 - Our ROUGE-L is computed over the whole text and is not comparable with published ROUGE-Lsum scores.
-- The real-paper checks cover three documents and were not done by independent raters.
+- No human evaluation was carried out, so faithfulness rests on the real-paper checks alone: three documents, checked by the team with an AI assistant, not by independent raters.

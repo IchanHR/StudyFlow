@@ -33,7 +33,7 @@ Full method, tables and limitations: [docs/RESULTS.md](docs/RESULTS.md).
 app.py              Streamlit entry point (two pages)
 study_ui/           Upload and Summarization pages
 src/                extraction, sentence splitting, summarizers, model loading, metrics
-scripts/            data preparation, benchmark, paired bootstrap (compare.py), human evaluation
+scripts/            data preparation, benchmark, paired bootstrap (compare.py), blinded rating forms (not used for the reported results)
 training/           fine-tuning of BART-base, T5-base and DistilBART
 config/             training settings
 tests/              pytest suite
@@ -47,7 +47,7 @@ data/, models/, results/   local only, not committed (see the README in each)
 The project has two parts:
 
 - **The app** (Streamlit, deployed on Streamlit Community Cloud). It offers three summarizers: **Lead-k** and **TextRank**, two simple extractive baselines that copy important sentences, and a **fine-tuned BART-base** model that writes its own summary.
-- **The research** (run on a laptop with a GPU, not deployed). The team fine-tunes **BART-base** and **T5-base** (plus **DistilBART** as an extra model) on arXiv papers and compares all the summarizers on **arXiv** and **OpenStax** textbook sections using ROUGE-1/2/L, BERTScore, time and memory, plus a human evaluation.
+- **The research** (run on a laptop with a GPU, not deployed). The team fine-tunes **BART-base** and **T5-base** (plus **DistilBART** as an extra model) on arXiv papers and compares all the summarizers on **arXiv** and **OpenStax** textbook sections using ROUGE-1/2/L, BERTScore, time and memory.
 
 ## Run the app locally
 
@@ -170,7 +170,9 @@ The same command with other run folders and models gives every interval in the r
 
 The benchmark refuses to use a fine-tuned model if its training articles overlap the arXiv test set. Models or data that are missing are listed under `skipped` in `run.json`.
 
-### 5. Human evaluation
+### 5. Blinded rating forms (optional, not used)
+
+The repo includes a script that prepares a blinded human evaluation. The team did not carry out a human evaluation for this project, so no human scores are reported.
 
 ```powershell
 # Make a blinded rating form from 30 OpenStax sections
@@ -241,23 +243,11 @@ Parts of the code and documentation were written with the help of an AI assistan
 - **TextRank** turns each sentence into a TF-IDF vector, links each sentence to its 12 most similar sentences, runs PageRank and keeps the highest-ranked sentences within the same word budget, in their original order.
 - **BART and T5** read the document in order, packed into chunks that fit the input length the model was trained with: 1,024 tokens for our BART and 512 for T5. Each chunk gets its own summary. An optional merge step combines the chunk summaries into one: it packs them into inputs that fit, summarizes each, and repeats until one summary is left.
 
-## Changes from the proposal
-
-- Scope narrowed to summarization: concept selection, question generation, answer verification and flashcards were removed.
-- The zero-shot LLM upper reference was dropped.
-- SQuAD and team materials were dropped; arXiv and OpenStax remain.
-- BART is trained and run with its full 1,024-token input, as in the proposal.
-- The arXiv text is cleaned before use: citation markers are removed, formula placeholders become `[math]`, and spacing around punctuation is fixed.
-- Benchmark protocol: on arXiv, BART and T5 summarize the first tokens of each paper in one pass, as in training; on OpenStax they work chunk by chunk with a merge pass. Lead-k and TextRank use a 120-word budget so all summaries have similar lengths.
-- The benchmark reports separate GPU and CPU rows for BART and T5, and measures each model's memory in its own process.
-- The deployed app runs on CPU on Streamlit Community Cloud with a privately hosted fine-tuned BART.
-- Added a summarization-pretrained DistilBART (trained on news) as a third model, to test whether it writes more faithful summaries than our fine-tuned bart-base.
-
 ## Limitations
 
 - English only. Scanned PDFs have no text layer and need OCR first. Complex layouts, diagrams and formulas may extract poorly, so check the extracted text and any warnings.
 - Sentence splitting and PDF header and footer removal use simple rules and can make mistakes.
 - BART and T5 can write statements that are not in the source. Always check a generated summary against the linked source passages.
-- ROUGE and BERTScore measure agreement with one reference summary, not correctness.
+- ROUGE and BERTScore measure agreement with one reference summary, not correctness. No human evaluation was carried out; faithfulness was only checked on three real documents, by the team with an AI assistant.
 - Formulas in the arXiv text appear only as `[math]` placeholders. The models learn from abstracts of whole papers but summarize documents chunk by chunk, which can hurt coverage.
 - On Streamlit Cloud, BART runs on a shared CPU, so long documents take a while to summarize.
