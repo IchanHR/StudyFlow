@@ -6,6 +6,7 @@ from collections import defaultdict
 from functools import lru_cache
 from statistics import mean
 
+import numpy as np
 from rouge_score import rouge_scorer
 
 RUBRICS = {
@@ -54,6 +55,17 @@ def aggregate_outputs(rows: list[dict]) -> list[dict]:
                 metrics[field] = mean(observed)
         output.append(metrics)
     return output
+
+
+def paired_bootstrap(a: dict, b: dict, resamples: int = 10_000, seed: int = 42):
+    """Mean of a - b over shared ids, with a 95% percentile interval: (mean, low, high, n)."""
+    ids = sorted(a.keys() & b.keys())
+    if not ids:
+        raise ValueError("The two runs share no item ids.")
+    diffs = np.array([a[i] - b[i] for i in ids])
+    means = diffs[np.random.default_rng(seed).integers(0, len(diffs), (resamples, len(diffs)))].mean(1)
+    low, high = np.percentile(means, [2.5, 97.5])
+    return float(diffs.mean()), float(low), float(high), len(ids)
 
 
 def csv_content(rows: list[dict], fields=None) -> str:

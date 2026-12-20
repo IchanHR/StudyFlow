@@ -118,6 +118,14 @@ Each run writes `run.json`, `metrics.csv` and `outputs.csv` into its folder. The
 - **Time**: seconds per example. The first example of each model is a warm-up and model loading is measured separately.
 - **Memory**: the growth in process memory (CPU RSS) since that model's process started (`cpu_rss_delta_mib`), and peak GPU memory when running on CUDA.
 
+To check whether one model really beats another, compare them item by item with a paired bootstrap (10,000 resamples, seed 42, 95% interval of the mean difference A minus B):
+
+```powershell
+& $StudyPython -m scripts.compare --a results\final bart --b results\final lead --dataset arxiv
+```
+
+The same command with other run folders and models gives every interval in the report, for example `--a results\final textrank --b results\final bart --dataset openstax`, or `--a results\final-arxiv-merge bart --b results\final bart --dataset arxiv`. Add `--metric bertscore_f1` for BERTScore.
+
 The benchmark refuses to use a fine-tuned model if its training articles overlap the arXiv test set. Models or data that are missing are listed under `skipped` in `run.json`.
 
 ### 5. Human evaluation

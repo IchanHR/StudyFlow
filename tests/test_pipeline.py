@@ -6,7 +6,7 @@ import pytest
 from pptx import Presentation
 from pptx.util import Inches
 
-from src.evaluation import aggregate_outputs, overlap_scores
+from src.evaluation import aggregate_outputs, overlap_scores, paired_bootstrap
 from src.models import Generator, tidy
 from src.preprocessing import Document, DocumentError, SourceUnit, chunk_sentences, extract, sentences
 from src.summarization import lead_k, summarize, textrank, within_budget
@@ -176,3 +176,12 @@ def test_small_academic_workflow_without_model_weights():
         summary = summarize(doc, model, 1)
         assert summary.summary_words < summary.original_words
         assert all(part.text in doc.text for part in summary.parts)
+
+
+def test_paired_bootstrap_pairs_by_id():
+    a = {"x": 0.2, "y": 0.5, "z": 0.9}
+    assert paired_bootstrap(a, a) == (0.0, 0.0, 0.0, 3)
+    diff, low, high, n = paired_bootstrap({**{k: v + 0.1 for k, v in a.items()}, "only_a": 1.0}, a)
+    assert n == 3 and all(abs(value - 0.1) < 1e-9 for value in (diff, low, high))
+    with pytest.raises(ValueError):
+        paired_bootstrap({"x": 1.0}, {"y": 1.0})
